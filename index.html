@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HPC Lab 運算資源</title>
+<meta name="claude:search" content="東海大學高效能計算實驗室的運算資源網站：全實驗室 GPU、實體機與機房叢集的彙整。首頁把各機房與研究室畫成機櫃，每張 GPU 一格，標出運算中、閒置或沒有資料；另有每張 GPU、機房叢集、監控端點與資料說明等頁。類似 GPU 叢集監控看板或機房資源盤點網站。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Sans+TC:wght@400;500;700&family=Outfit:wght@500;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e4edf6);--mut:light-dark(#4b5f78,#9db2c8);
+--rule:light-dark(#d6e1eb,#22384f);--sky:light-dark(#4fb3e8,#123a5e);--skyink:light-dark(#0c1d33,#eaf6ff);
+--skymut:light-dark(#173d60,#a8cbe6);--alt:light-dark(#eef6fb,#0e1f33);--card:light-dark(#fff,#10233a);
+--org:#ff7a1a;--orgtx:light-dark(#b04e00,#ffa25e);--red:light-dark(#b8301a,#ff8470);--blue:light-dark(#1b6fa0,#7cc8f0);
+--rack:#0e1e33;--unit:#1a3150;--unitink:#dbe8f4;
+--hd:Outfit,"Noto Sans TC",system-ui,sans-serif;--tx:Inter,"Noto Sans TC",system-ui,sans-serif}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 var(--tx);overflow-x:clip}
+a{color:inherit}
+h1,h2,h3{font-family:var(--hd);font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5.2vw,52px)}
+h2{font-size:clamp(24px,3vw,32px);line-height:1.15}
+h3{font-size:19px;line-height:1.25}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1240px;margin-inline:auto}
+.alt{background:var(--alt)}
+.mut{color:var(--mut)}
+.scroll,pre{overflow-x:auto}.scroll a{flex:none}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--org);outline-offset:2px}
+
+/* 導覽 */
+.nav{background:var(--sky);color:var(--skyink);display:flex;flex-wrap:wrap;align-items:center;gap:4px 24px;padding:10px max(5vw,16px);border-bottom:1px solid color-mix(in srgb,var(--skyink) 15%,transparent)}
+.brand{font:600 19px var(--hd);text-decoration:none;white-space:nowrap;margin-right:auto}
+.nav nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+.nav nav a{flex:none;text-decoration:none;padding:10px 12px;border-radius:6px;font-weight:500}
+.nav nav a:hover{background:color-mix(in srgb,var(--skyink) 10%,transparent)}
+.nav nav a[aria-current=page]{background:var(--skyink);color:var(--sky)}
+@media(min-width:900px){.nav{position:sticky;top:0;z-index:5}}
+
+/* 首頁主視覺 */
+.hero{background:var(--sky);color:var(--skyink);padding-top:clamp(22px,3vw,44px)}
+.hero .lede{max-width:46em;margin:14px 0 0;color:var(--skymut);font-size:17px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin:26px 0 30px;border-top:1px solid color-mix(in srgb,var(--skyink) 25%,transparent)}
+.fig{padding:14px 16px 4px 0;border-bottom:1px solid color-mix(in srgb,var(--skyink) 25%,transparent)}
+.fig b{display:block;font:600 clamp(28px,3.4vw,40px)/1.05 var(--hd)}
+.fig small{font-size:15px;font-weight:500;margin-left:4px}
+.fig span{display:block;font-weight:600;margin-top:4px}
+.fig em{display:block;font-style:normal;font-size:14px;color:var(--skymut)}
+.fig.hot b{display:inline-block;background:var(--org);color:#10223a;padding:2px 10px 4px;border-radius:4px}
+.racks{columns:3;column-gap:clamp(14px,2.6vw,36px);position:relative;padding-bottom:22px}
+.racks::after{content:"";position:absolute;left:-2vw;right:-2vw;bottom:0;height:18px;background:color-mix(in srgb,var(--skyink) 14%,transparent);border-radius:50%}
+.rack{margin:0 0 22px;position:relative;z-index:1;break-inside:avoid}
+.rack figcaption{margin-bottom:8px}
+.rack figcaption b{display:block;font:600 17px var(--hd)}
+.rack figcaption span{font-size:14px;color:var(--skymut)}
+.frame{background:var(--rack);border-radius:6px 6px 2px 2px;padding:10px 12px 14px;border-top:3px solid #2d4a6e;box-shadow:inset 6px 0 0 #142a45,inset -6px 0 0 #142a45,0 10px 0 -4px rgba(6,16,30,.35);display:grid;gap:5px}
+.u{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px 8px;background:var(--unit);color:var(--unitink);border-radius:3px;padding:6px 9px 8px;font-size:13px;line-height:1.25;overflow:hidden;
+  background-image:repeating-linear-gradient(90deg,transparent 0 5px,rgba(255,255,255,.035) 5px 7px)}
+.u i{width:9px;height:9px;border-radius:50%;background:#4fb3e8;box-shadow:0 0 6px #4fb3e8}
+.u b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u .s{white-space:nowrap;color:#a9c3dc}
+.u .m{grid-column:2/4;color:#8ea8c2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u em{position:absolute;left:0;bottom:0;height:3px;background:var(--org)}
+.u.busy{background-color:#3a2a20;box-shadow:inset 0 0 0 1px var(--org)}
+.u.busy i{background:var(--org);box-shadow:0 0 8px var(--org)}
+.u.busy .s{color:#ffb27a;font-weight:600}
+.u.held .s{color:#ffd0ad}
+.u.off{background-color:#16263b;color:#8ea2b8}
+.u.off i{background:transparent;box-shadow:inset 0 0 0 2px #5d6f84}
+@media(max-width:760px){.racks{columns:2}}
+@media(max-width:420px){.u{grid-template-columns:auto minmax(0,1fr);padding:6px 8px 8px}.u .s{grid-column:2;grid-row:2}.u .m{display:none}}
+
+/* 內容區 */
+.head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px;margin-bottom:18px}
+.head p{margin:0}
+.intro{max-width:46em;margin:10px 0 22px;color:var(--mut)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,56px)}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+.notes{list-style:none;margin:0;padding:0;border-top:2px solid var(--ink)}
+.notes li{padding:12px 0 12px 22px;border-bottom:1px solid var(--rule);position:relative}
+.notes li::before{content:"";position:absolute;left:2px;top:21px;width:9px;height:9px;border-radius:50%;background:var(--blue)}
+.notes li.hot::before{background:var(--org)}
+.notes b{font-weight:600}
+.mrows{border-top:2px solid var(--ink)}
+.mrow{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:2px 14px;padding:9px 0;border-bottom:1px solid var(--rule);align-items:center}
+.ml b{display:block;font-weight:600;line-height:1.2}
+.ml span,.mrow p{font-size:14px;color:var(--mut)}
+.mrow p{grid-column:2;margin:0}
+.mb{display:flex;align-items:center;gap:0;font-size:14px}
+.mb i{height:16px;background:var(--sky);display:block}
+.mb i.b{background:var(--org)}
+.mb i+i{margin-left:1px}
+.mb span{margin-left:8px;white-space:nowrap}
+.minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(168px,1fr));gap:14px}
+.mini{display:block;text-decoration:none;background:var(--card);border:1px solid var(--rule);border-radius:6px;padding:14px 16px}
+.mini:hover{border-color:var(--blue)}
+.mini b{display:block;font:600 17px/1.25 var(--hd);margin:8px 0 10px}
+.mini dl,.quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(88px,1fr));gap:8px 12px;margin:0}
+.mini dt,.quick dt{font-size:13px;color:var(--mut)}
+.mini dd,.quick dd{margin:0;font:600 18px/1.2 var(--hd)}
+.quick dd.long{font-size:15px}
+.more{display:inline-block;margin-top:18px;font-weight:600;text-decoration:none;padding:10px 0;color:var(--blue)}
+.chip{display:inline-block;font-size:13px;font-weight:600;line-height:1.3;padding:2px 8px;border-radius:99px;white-space:nowrap;background:color-mix(in srgb,var(--blue) 14%,transparent);color:var(--blue)}
+.chip.busy{background:var(--org);color:#10223a}
+.chip.warn{background:color-mix(in srgb,var(--org) 18%,transparent);color:var(--orgtx)}
+.chip.bad{background:color-mix(in srgb,var(--red) 15%,transparent);color:var(--red)}
+.chip.off{background:color-mix(in srgb,var(--mut) 16%,transparent);color:var(--mut)}
+
+/* 篩選與表格 */
+.filters{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.filters button{min-height:44px;padding:8px 16px;border-radius:99px;border:1px solid var(--rule);background:var(--card);cursor:pointer}
+.filters button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:600;font-size:14px;color:var(--mut);border-bottom:2px solid var(--ink);padding:8px 10px;white-space:nowrap}
+td{padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.hot{color:var(--orgtx);font-weight:600}
+.util{display:inline-block;width:46px;height:6px;border-radius:3px;background:var(--rule);vertical-align:middle;margin-left:8px;overflow:hidden}
+.util i{display:block;height:100%;background:var(--org)}
+.count{font-size:14px;color:var(--mut);margin:0 0 8px}
+@media(min-width:601px){.nw td{white-space:nowrap}}
+
+/* 叢集 */
+.infra-figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));border-top:2px solid var(--ink);margin-bottom:28px}
+.infra-figs div{padding:12px 14px 12px 0;border-bottom:1px solid var(--rule)}
+.infra-figs b{display:block;font:600 30px/1.1 var(--hd)}
+.infra-figs b small{font-size:15px;margin-left:3px}
+.infra-figs span{display:block;font-weight:600}
+.infra-figs em{display:block;font-style:normal;font-size:14px;color:var(--mut)}
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+@media(max-width:1180px){.cards{grid-template-columns:minmax(0,1fr)}}
+@media(min-width:601px){.card td{white-space:nowrap}.card td.w{white-space:normal;min-width:12em}}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:18px 20px}
+.card .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;align-items:center}
+.stackline{margin:6px 0 14px;font-size:14px;color:var(--mut)}
+.meter{margin-top:12px}
+.meter div{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.meter div b{font-weight:600;white-space:nowrap}
+.meter p{height:8px;border-radius:4px;background:var(--rule);margin:5px 0 0;overflow:hidden}
+.meter p i{display:block;height:100%;background:var(--sky)}
+.sub{font-weight:600;margin:18px 0 4px}
+.card table{font-size:14px}
+.card td,.card th{padding:7px 8px}
+.svc{margin:0;padding-left:18px;font-size:14px}
+.svc li{margin:3px 0}
+.svc li.todo{color:var(--orgtx);font-weight:600}
+
+/* 說明頁 */
+.prose{max-width:46em}
+.prose li{margin:6px 0}
+.scope td:first-child{white-space:nowrap;font-weight:600}
+
+footer{background:var(--rack);color:#c9d8e8;font-size:15px}
+footer .wrap{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px}
+footer b{color:#fff;font:600 19px var(--hd)}
+footer p{margin:8px 0 0}
+footer nav{display:flex;flex-wrap:wrap;gap:4px 18px}
+footer nav a{padding:6px 0}
+@media(max-width:700px){footer .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="nav">
+  <a class="brand" href="#overview">HPC Lab 運算資源</a>
+  <nav aria-label="網站導覽">
+    <a href="#overview">總覽</a>
+    <a href="#gpus">每張 GPU</a>
+    <a href="#clusters">機房叢集</a>
+    <a href="#machines">監控端點</a>
+    <a href="#about">資料說明</a>
+  </nav>
+</header>
+
+<main>
+  <section data-view="overview">
+    <div class="band hero">
+      <div class="wrap">
+        <h1 id="headline">HPC Lab 運算資源</h1>
+        <p class="lede">東海大學高效能計算實驗室，<span class="t-live">—</span> 的即時遙測。下面每個機櫃是一個地點，每一格是一張 GPU；VM 直通的卡算在實體主機上。</p>
+        <div class="figs" id="figs"></div>
+        <div class="racks" id="racks" aria-label="各地點的 GPU"></div>
+      </div>
+    </div>
+    <div class="band">
+      <div class="wrap cols">
+        <div>
+          <div class="head"><h2>值得注意</h2></div>
+          <ul class="notes" id="notes"></ul>
+        </div>
+        <div>
+          <div class="head"><h2>GPU 型號</h2><p class="mut">依單卡顯存排序，橘色是運算中的卡</p></div>
+          <div class="mrows" id="models"></div>
+        </div>
+      </div>
+    </div>
+    <div class="band alt">
+      <div class="wrap">
+        <div class="head"><h2 id="cl-title">機房叢集</h2><p class="mut">盤點日期 <span class="t-infra">—</span>，不是即時監控</p></div>
+        <div class="minis" id="cl-mini"></div>
+        <a class="more" href="#clusters">看各叢集的節點、虛擬機與服務 →</a>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="gpus" hidden>
+    <div class="band">
+      <div class="wrap">
+        <h1>每張 GPU</h1>
+        <p class="intro">資料時間 <span class="t-live">—</span>。依使用率排序；使用率達 20% 算運算中。標稱顯存是規格容量（GB），已用顯存是驅動回報值（GiB），所以 32 GB 的卡總量約 31.8 GiB。沒有即時遙測的卡顯示「—」。</p>
+        <div class="filters" id="gpu-filter" role="group" aria-label="依地點篩選">
+          <button type="button" id="gf-all" data-p="" aria-pressed="true">全部</button>
+          <button type="button" id="gf-lib" data-p="圖書館機房" aria-pressed="false">圖書館機房</button>
+          <button type="button" id="gf-430" data-p="ST430 機房" aria-pressed="false">ST430 機房</button>
+          <button type="button" id="gf-429" data-p="ST429 研究室" aria-pressed="false">ST429 研究室</button>
+          <button type="button" id="gf-312" data-p="ST312 研究室" aria-pressed="false">ST312 研究室</button>
+        </div>
+        <p class="count" id="gpu-count"></p>
+        <div class="scroll">
+          <table class="stack nw">
+            <thead><tr><th>機器</th><th>位置</th><th>型號</th><th class="num">標稱顯存 GB</th><th>狀態</th><th class="num">使用率 %</th><th class="num">已用顯存 GiB</th><th class="num">顯存佔用 %</th><th class="num">溫度 °C</th><th class="num">功耗 W</th><th>備註</th></tr></thead>
+            <tbody id="gpu-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="clusters" hidden>
+    <div class="band">
+      <div class="wrap">
+        <h1>機房叢集</h1>
+        <p class="intro">取自實驗室的運算基礎設施頁，盤點日期 <span class="t-infra">—</span>。資料經 SSH、OpenStack、Ceph 與 Proxmox API 收集，不是即時監控；範圍只有機房裡的叢集，和「每張 GPU」的全實驗室範圍不同。</p>
+        <div class="infra-figs" id="infra-figs"></div>
+        <div class="cards" id="cluster-cards"></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="machines" hidden>
+    <div class="band">
+      <div class="wrap">
+        <h1>監控端點</h1>
+        <p class="intro">算力監控追蹤的每台實體機與 VM，資料時間 <span class="t-live">—</span>。「即時監控」有完整遙測；「僅連線探測」只確認機器連得上。</p>
+        <div class="filters" id="m-filter" role="group" aria-label="依地點篩選">
+          <button type="button" id="mf-all" data-p="" aria-pressed="true">全部</button>
+          <button type="button" id="mf-lib" data-p="圖書館機房" aria-pressed="false">圖書館機房</button>
+          <button type="button" id="mf-430" data-p="ST430 機房" aria-pressed="false">ST430 機房</button>
+          <button type="button" id="mf-429" data-p="ST429 研究室" aria-pressed="false">ST429 研究室</button>
+          <button type="button" id="mf-312" data-p="ST312 研究室" aria-pressed="false">ST312 研究室</button>
+        </div>
+        <p class="count" id="m-count"></p>
+        <div class="scroll">
+          <table class="stack nw">
+            <thead><tr><th>機器</th><th>位置</th><th>類型</th><th>GPU</th><th class="num">記憶體 GiB</th><th class="num">CPU 使用率 %</th><th>監控狀態</th></tr></thead>
+            <tbody id="m-rows"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section data-view="about" hidden>
+    <div class="band">
+      <div class="wrap prose">
+        <h1>資料說明</h1>
+        <p class="intro">本站整理自實驗室網站的兩個頁面。兩邊的統計範圍與時間不同，引用數字時要說明用的是哪一邊。</p>
+        <h2>兩個來源</h2>
+        <div class="scroll" style="margin:14px 0 30px">
+          <table class="scope">
+            <thead><tr><th></th><th>算力監控</th><th>運算基礎設施</th></tr></thead>
+            <tbody>
+              <tr><td>網址</td><td><a href="https://hpclab.thu.edu.tw/gpus">hpclab.thu.edu.tw/gpus</a></td><td><a href="https://hpclab.thu.edu.tw/infrastructure">hpclab.thu.edu.tw/infrastructure</a></td></tr>
+              <tr><td>資料時間</td><td><span class="t-live">—</span>（即時遙測）</td><td><span class="t-infra">—</span>（盤點快照）</td></tr>
+              <tr><td>範圍</td><td>全實驗室：圖書館機房、ST430 機房、ST429 與 ST312 研究室</td><td>機房叢集：<span data-v="names">—</span></td></tr>
+              <tr><td>實體機</td><td><span data-v="fleet.machines_physical">—</span> 台（另有 <span data-v="fleet.vms">—</span> 台 VM）</td><td><span data-v="infra.physical_nodes">—</span> 個節點</td></tr>
+              <tr><td>GPU</td><td><span data-v="fleet.gpus_total">—</span> 張</td><td><span data-v="infra.gpus">—</span> 張（K8s 可排程）</td></tr>
+              <tr><td>CPU 執行緒</td><td><span data-v="fleet.cpu_threads">—</span> 條</td><td><span data-v="infra.cpu_threads">—</span> 條</td></tr>
+              <tr><td>記憶體</td><td><span data-v="fleet.ram_total_gb">—</span> GB</td><td><span data-v="infra.memory_gb">—</span> GB</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h2>計算方式</h2>
+        <ul>
+          <li>算力監控資料來自 hpclab.thu.edu.tw/api/gpus（GPU 與 node exporter、Prometheus、裝置清冊、連線探測）；基礎設施資料來自 hpclab.thu.edu.tw/api/cluster-status。</li>
+          <li>GPU 張數與標稱顯存以實體主機計算；VM 透過直通使用的 GPU 不重複計算。只當顯示用的卡（GeForce 210、Intel 內顯）不列入。</li>
+          <li>「運算中」是 GPU 使用率達 20%。「顯存被佔住」是使用率低於 20%、但顯存用了一半以上。</li>
+          <li>「即時」表示 GPU 有有效的 exporter 採樣；「無 GPU 採樣」是機器有監控、這張卡沒有資料；「僅連線探測」只確認機器連得上；「遙測異常」是監控程式回報錯誤。</li>
+          <li>標稱顯存用 GB（規格容量）；已用顯存用 GiB（驅動回報值）。</li>
+        </ul>
+        <h2>更新</h2>
+        <p>網站不會直接連到實驗室的監控系統，顯示的是擷取當下的資料：算力監控 <span class="t-live">—</span>，基礎設施盤點 <span class="t-infra">—</span>。GitHub 每 30 分鐘重新抓取兩個 API 並重建網站，但排程常會延後，資料時間以上面為準；抓不到資料時保留上一次的內容。</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="band">
+  <div class="wrap">
+    <div>
+      <b>HPC Lab 運算資源</b>
+      <p>東海大學高效能計算實驗室的 GPU、實體機與機房叢集彙整。算力監控資料時間 <span class="t-live">—</span>；基礎設施盤點 <span class="t-infra">—</span>。</p>
+    </div>
+    <div>
+      <nav aria-label="頁尾導覽">
+        <a href="#overview">總覽</a><a href="#gpus">每張 GPU</a><a href="#clusters">機房叢集</a><a href="#machines">監控端點</a><a href="#about">資料說明</a>
+      </nav>
+      <p>資料來源：<a href="https://hpclab.thu.edu.tw/gpus">算力監控</a>、<a href="https://hpclab.thu.edu.tw/infrastructure">運算基礎設施</a></p>
+    </div>
+  </div>
+</footer>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

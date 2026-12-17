@@ -1,0 +1,60 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    # 每 30 分鐘抓一次實驗室的兩個 API（GitHub 的排程常會延後，不保證準時）
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.refresh.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refresh data from the hpclab APIs
+        id: refresh
+        run: |
+          if python3 -I build/fetch_api.py raw && python3 -I build/build_data.py raw/api-gpus.json raw/api-cluster-status.json data.js; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            # 排程更新抓不到資料時不部署，網站保留上一次成功的資料，不退回 repo 裡較舊的 data.js
+            echo "::warning::Could not reach the hpclab APIs; keeping the site that is already live"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Could not reach the hpclab APIs; building with the committed data.js"
+            git checkout -- data.js
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Assemble site
+        if: steps.refresh.outputs.deploy == 'true'
+        run: mkdir _site && cp index.html app.js data.js _site/
+      - uses: actions/configure-pages@v5
+        if: steps.refresh.outputs.deploy == 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.refresh.outputs.deploy == 'true'
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
