@@ -82,7 +82,8 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@v5
 
-  # 排下一次更新。已經有一棒在等就不再排，所以同時只會有一條接力。
+  # 排下一次更新，同時只留一棒在等。
+  # 等待中的執行固定用它建立時的程式版本；有新的 commit 時要取消重排，否則它會把網站蓋回舊版。
   # 建置或部署失敗時不接力，等 schedule 重新接上，避免每 10 分鐘失敗一次。
   next:
     needs: [build, deploy]
@@ -90,14 +91,26 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       actions: write
+      contents: read
     steps:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          waiting=$(gh api "repos/$GH_REPO/actions/workflows/pages.yml/runs?status=waiting" --jq .total_count)
-          if [ "$waiting" -gt 0 ]; then
-            echo "已有 $waiting 次更新在等待，不再排"
+          main=$(gh api "repos/$GH_REPO/commits/main" --jq .sha)
+          waiting=$(gh api "repos/$GH_REPO/actions/workflows/pages.yml/runs?status=waiting" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"')
+          queued=false
+          while read -r id sha; do
+            [ -z "$id" ] && continue
+            if [ "$sha" = "$main" ] && [ "$queued" = false ]; then
+              queued=true
+            else
+              echo "取消舊版或重複的等待：$id（$sha）"
+              gh run cancel "$id" || true
+            fi
+          done <<< "$waiting"
+          if [ "$queued" = true ]; then
+            echo "已有一次更新在等待，不再排"
           else
             gh workflow run pages.yml --ref main -f relay=true
           fi
