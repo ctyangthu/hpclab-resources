@@ -1,8 +1,9 @@
 {
-const D = window.HPC;
-const F = D.fleet, I = D.infra, cards = D.cards;
+let D, F, I, cards, busy; // 目前顯示的資料，由 use() 換上
 const PLACES = ['圖書館機房', 'ST430 機房', 'ST429 研究室', 'ST312 研究室'];
 const VIEWS = ['overview', 'gpus', 'clusters', 'machines', 'about'];
+const CHECK_MS = 60e3;  // 頁面開著時，多久檢查一次有沒有新資料
+const STALE_MIN = 45;   // 資料超過這麼久沒更新，就標成延遲
 
 const $ = (s) => document.querySelector(s);
 const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -17,115 +18,126 @@ const isHeld = (c) => c.util_pct != null && c.util_pct < 20 && c.vram_used_pct >
 const byName = (a, b) => String(a).localeCompare(String(b), 'zh-TW', {numeric: true});
 const set = (sel, html) => { const e = $(sel); if (e) e.innerHTML = html; };
 
-const liveDay = new Date(F.updated_at).toLocaleDateString('sv-SE', {timeZone: 'Asia/Taipei'});
-const age = Math.round((Date.parse(liveDay) - Date.parse(I.updated_at)) / 864e5);
-const busy = cards.filter(isBusy);
-
-// ---------- 共用文字
-document.querySelectorAll('.t-live').forEach((e) => { e.textContent = tpe(F.updated_at); });
-document.querySelectorAll('.t-infra').forEach((e) => { e.textContent = ymd(I.updated_at); });
-document.querySelectorAll('[data-v]').forEach((e) => {
-  const key = e.dataset.v;
-  if (key === 'names') { e.textContent = D.clusters.map((c) => c.name).join('、'); return; }
-  const [o, k] = key.split('.');
-  e.textContent = num((o === 'fleet' ? F : I)[k]);
-});
-
-// ---------- 首頁：標題與數字
-$('#headline').textContent = busy.length
-  ? `${num(F.gpus_total)} 張 GPU，此刻 ${busy.length} 張在運算`
-  : `${num(F.gpus_total)} 張 GPU，此刻全部閒置`;
-
-const fig = (v, unit, label, sub, cls = '') =>
-  `<div class="fig ${cls}"><b>${v}<small>${unit}</small></b><span>${label}</span><em>${sub}</em></div>`;
-set('#figs', [
-  fig(num(F.gpus_total), '張', 'GPU', `${num(F.gpus_live)} 張即時回報`),
-  fig(num(busy.length), '張', '運算中', '使用率達 20%', 'hot'),
-  fig(num(F.vram_total_gb), 'GB', '標稱顯存', '各卡規格容量加總'),
-  fig(num(F.machines_physical), '台', '實體機', `另有 ${num(F.vms)} 台 VM`),
-  fig(num(F.cpu_threads), '條', 'CPU 執行緒', '實體機合計'),
-  fig(num(F.ram_total_gb), 'GB', '記憶體', '實體機合計'),
-].join(''));
-
-// ---------- 首頁：機櫃
-const unitState = (c) => {
-  if (c.status !== '即時') return ['off', c.status === '遙測異常' ? '遙測異常' : '無資料'];
-  if (isBusy(c)) return ['busy', `運算 ${c.util_pct}%`];
-  if (isHeld(c)) return ['held', `閒置 · 顯存 ${c.vram_used_pct}%`];
-  return ['idle', '閒置'];
+// ---------- 資料新舊：每次檢查都重算，資料舊了就不說「此刻」
+const ageMin = () => Math.max(0, (Date.now() - Date.parse(F.updated_at)) / 6e4);
+const ago = (min) => (min < 1 ? '不到 1 分鐘前' : min < 60 ? `${Math.floor(min)} 分鐘前` : min < 2880 ? `${Math.floor(min / 60)} 小時前` : `${Math.floor(min / 1440)} 天前`);
+const drawFresh = () => {
+  const min = ageMin(), stale = min >= STALE_MIN;
+  const when = stale ? ago(min) : '此刻';
+  $('#headline').textContent = `${num(F.gpus_total)} 張 GPU，${when}${busy.length ? ` ${busy.length} 張在運算` : '全部閒置'}`;
+  document.querySelectorAll('.t-ago').forEach((e) => { e.textContent = ago(min); });
+  const box = $('#fresh');
+  box.classList.toggle('stale', stale);
+  box.querySelector('span').textContent = stale
+    ? `資料是${ago(min)}的，更新延遲了。頁面會繼續檢查，有新資料就自動換上。`
+    : `${ago(min)}更新。頁面開著時會自動換上新資料，不用重新整理。`;
 };
-const places = [...new Set([...PLACES, ...cards.map((c) => c.place)])].filter((p) => cards.some((c) => c.place === p));
-set('#racks', places.map((p) => {
-  const list = cards.filter((c) => c.place === p).sort((a, b) => (b.vram_gb || 0) - (a.vram_gb || 0) || byName(a.machine, b.machine));
-  const vram = list.reduce((s, c) => s + (Number(c.vram_gb) || 0), 0);
-  const hosts = D.machines.filter((m) => m.place === p && m.kind === '實體機').length;
-  const units = list.map((c) => {
-    const [k, label] = unitState(c);
-    const tip = `${c.machine}：${short(c.model)}，${c.status}` + (c.util_pct != null ? `，使用率 ${c.util_pct}%，顯存佔用 ${c.vram_used_pct ?? '—'}%` : '');
-    return `<div class="u ${k}" title="${esc(tip)}"><i></i><b>${esc(c.machine)}</b><span class="s">${esc(label)}</span>`
-      + `<span class="m">${esc(short(c.model))}</span>${k === 'busy' ? `<em style="width:${Math.min(100, c.util_pct)}%"></em>` : ''}</div>`;
-  }).join('');
-  return `<figure class="rack"><figcaption><b>${esc(p)}</b><span>${list.length} 張 GPU · ${num(vram)} GB · ${hosts} 台實體機</span></figcaption><div class="frame">${units}</div></figure>`;
-}).join(''));
 
-// ---------- 首頁：值得注意
-{
-  const items = [];
-  const g = (v) => `<b>${esc(v)}</b>`;
-  if (!busy.length) items.push(['', '目前沒有 GPU 在運算（使用率都低於 20%）。']);
-  busy.forEach((c, i) => items.push(['hot', `運算中：${esc(c.machine)}（${esc(c.place)}，${esc(short(c.model))}）使用率 ${g(c.util_pct)}%，已用顯存 ${g(num(c.vram_used_gib, 1))} / ${g(num(c.vram_total_gib, 1))} GiB，功耗 ${g(num(c.power_w))} W。`
-    + (i === busy.length - 1 ? '其餘有即時資料的卡都閒置。' : '')]));
-  cards.filter(isHeld).forEach((c) => items.push(['hot', `顯存被佔住：${esc(c.machine)}（${esc(c.place)}）已用顯存 ${g(c.vram_used_pct)}%，但使用率只有 ${g(c.util_pct)}%，可能有閒置的程式沒有釋放顯存。`]));
-  const dark = cards.filter((c) => c.status !== '即時');
-  if (dark.length) {
-    const noGpu = D.machines.filter((m) => !m.gpu && m.kind === '實體機' && m.status !== '即時監控');
-    items.push(['', `沒有即時 GPU 資料的卡有 ${g(dark.length)} 張：` + dark.map((c) => `${esc(c.machine)}（${esc(short(c.model))}，${esc(c.status)}）`).join('、') + '。'
-      + (noGpu.length ? `另外 ${noGpu.map((m) => esc(m.machine)).join('、')} 也還沒接上完整監控。` : '')]);
-  }
-  D.clusters.forEach((c) => c.services.filter((s) => /^待辦/.test(s)).forEach((s) => items.push(['', `基礎設施頁標註的待辦（${esc(c.name)}）：${esc(s.replace(/^待辦\s*·\s*/, ''))}。`])));
-  items.push(['', `基礎設施的盤點日期是 ${g(ymd(I.updated_at))}，比算力監控早 ${g(age)} 天。兩邊統計範圍不同，數字不能直接相比（例如 GPU ${g(F.gpus_total)} 張對 ${g(I.gpus)} 張），引用時要說明用的是哪一邊。`]);
-  set('#notes', items.map(([cls, html]) => `<li class="${cls}">${html}</li>`).join(''));
-}
+const drawOverview = () => {
+  // ---------- 共用文字
+  document.querySelectorAll('.t-live').forEach((e) => { e.textContent = tpe(F.updated_at); });
+  document.querySelectorAll('.t-infra').forEach((e) => { e.textContent = ymd(I.updated_at); });
+  document.querySelectorAll('[data-v]').forEach((e) => {
+    const key = e.dataset.v;
+    if (key === 'names') { e.textContent = D.clusters.map((c) => c.name).join('、'); return; }
+    const [o, k] = key.split('.');
+    e.textContent = num((o === 'fleet' ? F : I)[k]);
+  });
 
-// ---------- 首頁：GPU 型號
-{
-  const by = new Map();
-  for (const c of cards) {
-    if (!by.has(c.model)) by.set(c.model, {model: c.model, vram: Number(c.vram_gb) || 0, n: 0, busy: 0, places: {}});
-    const r = by.get(c.model);
-    r.n += 1;
-    if (isBusy(c)) r.busy += 1;
-    r.places[c.place] = (r.places[c.place] || 0) + 1;
-  }
-  const rows = [...by.values()].sort((a, b) => b.vram - a.vram || b.n - a.n);
-  const max = Math.max(...rows.map((r) => r.n));
-  set('#models', rows.map((r) => {
-    const where = Object.entries(r.places).sort((a, b) => pIdx(a[0]) - pIdx(b[0])).map(([p, k]) => `${p} ${k}`).join('、');
-    const w = (k) => (k / max) * 82;
-    return `<div class="mrow"><div class="ml"><b>${esc(short(r.model))}</b><span>${r.vram} GB</span></div>`
-      + `<div class="mb">${r.busy ? `<i class="b" style="width:${w(r.busy)}%"></i>` : ''}${r.n > r.busy ? `<i style="width:${w(r.n - r.busy)}%"></i>` : ''}`
-      + `<span>${r.n} 張${r.busy ? `，${r.busy} 張運算中` : ''}</span></div><p>${esc(where)}</p></div>`;
+  // ---------- 首頁：標題與數字
+  const fig = (v, unit, label, sub, cls = '') =>
+    `<div class="fig ${cls}"><b>${v}<small>${unit}</small></b><span>${label}</span><em>${sub}</em></div>`;
+  set('#figs', [
+    fig(num(F.gpus_total), '張', 'GPU', `${num(F.gpus_live)} 張即時回報`),
+    fig(num(busy.length), '張', '運算中', '使用率達 20%', 'hot'),
+    fig(num(F.vram_total_gb), 'GB', '標稱顯存', '各卡規格容量加總'),
+    fig(num(F.machines_physical), '台', '實體機', `另有 ${num(F.vms)} 台 VM`),
+    fig(num(F.cpu_threads), '條', 'CPU 執行緒', '實體機合計'),
+    fig(num(F.ram_total_gb), 'GB', '記憶體', '實體機合計'),
+  ].join(''));
+
+  // ---------- 首頁：機櫃
+  const unitState = (c) => {
+    if (c.status !== '即時') return ['off', c.status === '遙測異常' ? '遙測異常' : '無資料'];
+    if (isBusy(c)) return ['busy', `運算 ${c.util_pct}%`];
+    if (isHeld(c)) return ['held', `閒置 · 顯存 ${c.vram_used_pct}%`];
+    return ['idle', '閒置'];
+  };
+  const places = [...new Set([...PLACES, ...cards.map((c) => c.place)])].filter((p) => cards.some((c) => c.place === p));
+  set('#racks', places.map((p) => {
+    const list = cards.filter((c) => c.place === p).sort((a, b) => (b.vram_gb || 0) - (a.vram_gb || 0) || byName(a.machine, b.machine));
+    const vram = list.reduce((s, c) => s + (Number(c.vram_gb) || 0), 0);
+    const hosts = D.machines.filter((m) => m.place === p && m.kind === '實體機').length;
+    const units = list.map((c) => {
+      const [k, label] = unitState(c);
+      const tip = `${c.machine}：${short(c.model)}，${c.status}` + (c.util_pct != null ? `，使用率 ${c.util_pct}%，顯存佔用 ${c.vram_used_pct ?? '—'}%` : '');
+      return `<div class="u ${k}" title="${esc(tip)}"><i></i><b>${esc(c.machine)}</b><span class="s">${esc(label)}</span>`
+        + `<span class="m">${esc(short(c.model))}</span>${k === 'busy' ? `<em style="width:${Math.min(100, c.util_pct)}%"></em>` : ''}</div>`;
+    }).join('');
+    return `<figure class="rack"><figcaption><b>${esc(p)}</b><span>${list.length} 張 GPU · ${num(vram)} GB · ${hosts} 台實體機</span></figcaption><div class="frame">${units}</div></figure>`;
   }).join(''));
-}
 
-// ---------- 首頁：叢集小卡
-{
-  const good = D.clusters.filter((c) => c.good).length;
-  $('#cl-title').textContent = good === D.clusters.length
-    ? `${D.clusters.length} 個機房叢集都正常`
-    : `${D.clusters.length} 個機房叢集，${D.clusters.length - good} 個要注意`;
-  set('#cl-mini', D.clusters.map((c) => `<a class="mini" href="#clusters"><span class="chip ${c.good ? '' : 'warn'}">${esc(c.status)}</span><b>${esc(c.name)}</b>`
-    + `<dl>${c.quick.slice(0, 3).map((q) => `<div><dt>${esc(q.label)}</dt><dd>${esc(q.value)}</dd></div>`).join('')}</dl></a>`).join(''));
-}
+  // ---------- 首頁：值得注意
+  {
+    const liveDay = new Date(F.updated_at).toLocaleDateString('sv-SE', {timeZone: 'Asia/Taipei'});
+    const age = Math.round((Date.parse(liveDay) - Date.parse(I.updated_at)) / 864e5);
+    const items = [];
+    const g = (v) => `<b>${esc(v)}</b>`;
+    if (!busy.length) items.push(['', '目前沒有 GPU 在運算（使用率都低於 20%）。']);
+    busy.forEach((c, i) => items.push(['hot', `運算中：${esc(c.machine)}（${esc(c.place)}，${esc(short(c.model))}）使用率 ${g(c.util_pct)}%，已用顯存 ${g(num(c.vram_used_gib, 1))} / ${g(num(c.vram_total_gib, 1))} GiB，功耗 ${g(num(c.power_w))} W。`
+      + (i === busy.length - 1 ? '其餘有即時資料的卡都閒置。' : '')]));
+    cards.filter(isHeld).forEach((c) => items.push(['hot', `顯存被佔住：${esc(c.machine)}（${esc(c.place)}）已用顯存 ${g(c.vram_used_pct)}%，但使用率只有 ${g(c.util_pct)}%，可能有閒置的程式沒有釋放顯存。`]));
+    const dark = cards.filter((c) => c.status !== '即時');
+    if (dark.length) {
+      const noGpu = D.machines.filter((m) => !m.gpu && m.kind === '實體機' && m.status !== '即時監控');
+      items.push(['', `沒有即時 GPU 資料的卡有 ${g(dark.length)} 張：` + dark.map((c) => `${esc(c.machine)}（${esc(short(c.model))}，${esc(c.status)}）`).join('、') + '。'
+        + (noGpu.length ? `另外 ${noGpu.map((m) => esc(m.machine)).join('、')} 也還沒接上完整監控。` : '')]);
+    }
+    D.clusters.forEach((c) => c.services.filter((s) => /^待辦/.test(s)).forEach((s) => items.push(['', `基礎設施頁標註的待辦（${esc(c.name)}）：${esc(s.replace(/^待辦\s*·\s*/, ''))}。`])));
+    items.push(['', `基礎設施的盤點日期是 ${g(ymd(I.updated_at))}，比算力監控早 ${g(age)} 天。兩邊統計範圍不同，數字不能直接相比（例如 GPU ${g(F.gpus_total)} 張對 ${g(I.gpus)} 張），引用時要說明用的是哪一邊。`]);
+    set('#notes', items.map(([cls, html]) => `<li class="${cls}">${html}</li>`).join(''));
+  }
+
+  // ---------- 首頁：GPU 型號
+  {
+    const by = new Map();
+    for (const c of cards) {
+      if (!by.has(c.model)) by.set(c.model, {model: c.model, vram: Number(c.vram_gb) || 0, n: 0, busy: 0, places: {}});
+      const r = by.get(c.model);
+      r.n += 1;
+      if (isBusy(c)) r.busy += 1;
+      r.places[c.place] = (r.places[c.place] || 0) + 1;
+    }
+    const rows = [...by.values()].sort((a, b) => b.vram - a.vram || b.n - a.n);
+    const max = Math.max(...rows.map((r) => r.n));
+    set('#models', rows.map((r) => {
+      const where = Object.entries(r.places).sort((a, b) => pIdx(a[0]) - pIdx(b[0])).map(([p, k]) => `${p} ${k}`).join('、');
+      const w = (k) => (k / max) * 82;
+      return `<div class="mrow"><div class="ml"><b>${esc(short(r.model))}</b><span>${r.vram} GB</span></div>`
+        + `<div class="mb">${r.busy ? `<i class="b" style="width:${w(r.busy)}%"></i>` : ''}${r.n > r.busy ? `<i style="width:${w(r.n - r.busy)}%"></i>` : ''}`
+        + `<span>${r.n} 張${r.busy ? `，${r.busy} 張運算中` : ''}</span></div><p>${esc(where)}</p></div>`;
+    }).join(''));
+  }
+
+  // ---------- 首頁：叢集小卡
+  {
+    const good = D.clusters.filter((c) => c.good).length;
+    $('#cl-title').textContent = good === D.clusters.length
+      ? `${D.clusters.length} 個機房叢集都正常`
+      : `${D.clusters.length} 個機房叢集，${D.clusters.length - good} 個要注意`;
+    set('#cl-mini', D.clusters.map((c) => `<a class="mini" href="#clusters"><span class="chip ${c.good ? '' : 'warn'}">${esc(c.status)}</span><b>${esc(c.name)}</b>`
+      + `<dl>${c.quick.slice(0, 3).map((q) => `<div><dt>${esc(q.label)}</dt><dd>${esc(q.value)}</dd></div>`).join('')}</dl></a>`).join(''));
+  }
+};
 
 // ---------- 每張 GPU
 const chip = (s) => {
   const cls = s === '即時' || s === '即時監控' ? '' : s === '遙測異常' || s === '離線' ? 'bad' : 'off';
   return `<span class="chip ${cls}">${esc(s)}</span>`;
 };
-const gpuRows = [...cards].sort((a, b) => (b.util_pct ?? -1) - (a.util_pct ?? -1) || (b.vram_used_pct ?? -1) - (a.vram_used_pct ?? -1) || (b.vram_gb || 0) - (a.vram_gb || 0));
 const drawGpus = (place) => {
-  const list = gpuRows.filter((c) => !place || c.place === place);
+  const list = cards.filter((c) => !place || c.place === place)
+    .sort((a, b) => (b.util_pct ?? -1) - (a.util_pct ?? -1) || (b.vram_used_pct ?? -1) - (a.vram_used_pct ?? -1) || (b.vram_gb || 0) - (a.vram_gb || 0));
   $('#gpu-count').textContent = `${list.length} 張，運算中 ${list.filter(isBusy).length} 張`;
   set('#gpu-rows', list.map((c) => {
     const st = isBusy(c) ? '<span class="chip busy">運算中</span>' : chip(c.status);
@@ -138,31 +150,32 @@ const drawGpus = (place) => {
 };
 
 // ---------- 監控端點
-const mRows = [...D.machines].sort((a, b) => pIdx(a.place) - pIdx(b.place) || (a.kind === b.kind ? 0 : a.kind === 'VM' ? 1 : -1) || byName(a.machine, b.machine));
 const drawMachines = (place) => {
-  const list = mRows.filter((m) => !place || m.place === place);
+  const list = D.machines.filter((m) => !place || m.place === place)
+    .sort((a, b) => pIdx(a.place) - pIdx(b.place) || (a.kind === b.kind ? 0 : a.kind === 'VM' ? 1 : -1) || byName(a.machine, b.machine));
   const phys = list.filter((m) => m.kind === '實體機').length;
   $('#m-count').textContent = `${list.length} 個端點：實體機 ${phys} 台、VM ${list.length - phys} 台`;
   set('#m-rows', list.map((m) => `<tr><td><b>${esc(m.machine)}</b></td><td>${esc(m.place)}</td><td>${esc(m.kind)}</td><td>${esc(m.gpu) || '—'}</td>`
     + `<td class="num">${num(m.ram_gib)}</td><td class="num">${num(m.cpu_pct, m.cpu_pct == null ? 0 : 1)}</td><td>${chip(m.status)}</td></tr>`).join(''));
 };
 
-// ---------- 篩選按鈕
-const filter = (sel, draw) => {
+// ---------- 篩選按鈕（換資料後保留選到的地點）
+const picked = {gpu: '', m: ''};
+const filter = (sel, key, draw) => {
   const box = $(sel);
   box.addEventListener('click', (ev) => {
     const b = ev.target.closest('button');
     if (!b) return;
     box.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
-    draw(b.dataset.p);
+    picked[key] = b.dataset.p;
+    draw(picked[key]);
   });
-  draw('');
 };
-filter('#gpu-filter', drawGpus);
-filter('#m-filter', drawMachines);
+filter('#gpu-filter', 'gpu', drawGpus);
+filter('#m-filter', 'm', drawMachines);
 
 // ---------- 機房叢集
-{
+const drawClusters = () => {
   const f = (v, unit, label, sub) => `<div><b>${v}<small>${unit}</small></b><span>${label}</span><em>${esc(sub)}</em></div>`;
   set('#infra-figs', [
     f(num(I.physical_nodes), '個', '實體節點', I.note_nodes),
@@ -188,7 +201,18 @@ filter('#m-filter', drawMachines);
     return `<article class="card" id="cluster-${esc(c.id)}"><div class="top"><h3>${esc(c.name)}</h3><span class="chip ${c.good ? '' : 'warn'}">${esc(c.status)}</span></div>`
       + `<p class="stackline">${esc(c.stack)}</p>${quick}${meters}${nodes}${vms}${svcs}</article>`;
   }).join(''));
-}
+};
+
+// ---------- 換上一份資料並重畫
+const use = (data) => {
+  D = data; F = D.fleet; I = D.infra; cards = D.cards;
+  busy = cards.filter(isBusy);
+  drawOverview();
+  drawGpus(picked.gpu);
+  drawMachines(picked.m);
+  drawClusters();
+  drawFresh();
+};
 
 // ---------- 換頁
 const route = (scroll) => {
@@ -203,4 +227,30 @@ const route = (scroll) => {
 };
 addEventListener('hashchange', () => route(true));
 route(false);
+
+// ---------- 自動更新：data.js 由 GitHub 定期重建，頁面看得到時才檢查
+let checkedAt = Date.now(), checking = false;
+const check = async () => {
+  if (checking || document.hidden) return;
+  checking = true;
+  checkedAt = Date.now();
+  try {
+    const r = await fetch('data.js', {cache: 'no-cache'});
+    if (r.ok) {
+      const t = await r.text();
+      const next = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
+      // CDN 各節點可能不同步，只接受比較新的資料
+      if (Date.parse(next.fleet.updated_at) > Date.parse(F.updated_at)) use(next);
+    }
+  } catch { /* 斷線或不允許連線：保留現有資料，下次再試 */ } finally { checking = false; }
+  drawFresh();
+};
+setInterval(check, CHECK_MS);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) return;
+  drawFresh();
+  if (Date.now() - checkedAt >= CHECK_MS) check();
+});
+
+use(window.HPC);
 }

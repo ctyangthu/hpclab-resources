@@ -1,36 +1,53 @@
 name: Deploy to GitHub Pages
 
+# 更新方式：每次部署完，`next` 就手動觸發（workflow_dispatch）下一次執行；
+# 下一次執行先在 refresh-timer 環境等 10 分鐘（環境的 wait timer，不占用 runner），再抓資料、部署。
+# GitHub 的 schedule 實測每 3～7 小時才跑一次，所以只當備援：接力斷掉時由它重新接上。
 on:
   push:
     branches: [main]
   schedule:
-    # 每 30 分鐘抓一次實驗室的兩個 API（GitHub 的排程常會延後，不保證準時）
     - cron: "7,37 * * * *"
   workflow_dispatch:
+    inputs:
+      relay:
+        description: "自動接力：先等 10 分鐘再更新"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: pages
-  cancel-in-progress: false
 
 jobs:
-  build:
+  wait:
+    if: inputs.relay
     runs-on: ubuntu-latest
+    permissions: {}
+    environment: refresh-timer
+    steps:
+      - run: echo "10 分鐘到了，開始更新"
+
+  build:
+    needs: wait
+    if: ${{ !cancelled() && (needs.wait.result == 'success' || needs.wait.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
     outputs:
       deploy: ${{ steps.refresh.outputs.deploy }}
     steps:
       - uses: actions/checkout@v7
       - name: Refresh data from the hpclab APIs
         id: refresh
+        env:
+          # 排程與接力只是更新資料；push 和手動執行則一定要部署
+          DATA_ONLY: ${{ github.event_name == 'schedule' || inputs.relay }}
         run: |
           if python3 -I build/fetch_api.py raw && python3 -I build/build_data.py raw/api-gpus.json raw/api-cluster-status.json data.js; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
-          elif [ "${{ github.event_name }}" = "schedule" ]; then
-            # 排程更新抓不到資料時不部署，網站保留上一次成功的資料，不退回 repo 裡較舊的 data.js
+          elif [ "$DATA_ONLY" = "true" ]; then
+            # 只是更新資料卻抓不到時不部署，網站保留上一次成功的資料，不退回 repo 裡較舊的 data.js
             echo "::warning::Could not reach the hpclab APIs; keeping the site that is already live"
             echo "deploy=false" >> "$GITHUB_OUTPUT"
           else
@@ -50,11 +67,37 @@ jobs:
 
   deploy:
     needs: build
-    if: needs.build.outputs.deploy == 'true'
+    if: ${{ !cancelled() && needs.build.outputs.deploy == 'true' }}
     runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # 排下一次更新。已經有一棒在等就不再排，所以同時只會有一條接力。
+  # 建置或部署失敗時不接力，等 schedule 重新接上，避免每 10 分鐘失敗一次。
+  next:
+    needs: [build, deploy]
+    if: ${{ !cancelled() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          waiting=$(gh api "repos/$GH_REPO/actions/workflows/pages.yml/runs?status=waiting" --jq .total_count)
+          if [ "$waiting" -gt 0 ]; then
+            echo "已有 $waiting 次更新在等待，不再排"
+          else
+            gh workflow run pages.yml --ref main -f relay=true
+          fi
