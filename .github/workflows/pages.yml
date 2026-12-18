@@ -1,7 +1,7 @@
 name: Deploy to GitHub Pages
 
 # 更新方式：每次部署完，`next` 就手動觸發（workflow_dispatch）下一次執行；
-# 下一次執行先在 refresh-timer 環境等 10 分鐘（環境的 wait timer，不占用 runner），再抓資料、部署。
+# 下一次執行先在 refresh-timer 環境等 5 分鐘（環境的 wait timer，不占用 runner），再抓資料、部署。
 # GitHub 的 schedule 實測每 3～7 小時才跑一次，所以只當備援：接力斷掉時由它重新接上。
 on:
   push:
@@ -11,7 +11,7 @@ on:
   workflow_dispatch:
     inputs:
       relay:
-        description: "自動接力：先等 10 分鐘再更新"
+        description: "自動接力：先等 5 分鐘再更新"
         type: boolean
         default: false
 
@@ -25,7 +25,7 @@ jobs:
     permissions: {}
     environment: refresh-timer
     steps:
-      - run: echo "10 分鐘到了，開始更新"
+      - run: echo "等待時間到了，開始更新"
 
   build:
     needs: wait
@@ -84,7 +84,7 @@ jobs:
 
   # 排下一次更新，同時只留一棒在等。
   # 等待中的執行固定用它建立時的程式版本；有新的 commit 時要取消重排，否則它會把網站蓋回舊版。
-  # 建置或部署失敗時不接力，等 schedule 重新接上，避免每 10 分鐘失敗一次。
+  # 建置或部署失敗時不接力，等 schedule 重新接上，避免每幾分鐘就失敗一次。
   next:
     needs: [build, deploy]
     if: ${{ !cancelled() && needs.build.result == 'success' && (needs.deploy.result == 'success' || needs.deploy.result == 'skipped') }}

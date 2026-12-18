@@ -20,7 +20,7 @@
 
 資料分兩段更新：
 
-1. **GitHub 重建 `data.js`，大約每 10 分鐘一次。** `.github/workflows/pages.yml` 每次部署完，就觸發下一次執行；下一次先在 `refresh-timer` 環境等 10 分鐘（環境的 wait timer，不占用 runner），再抓 API、部署。
+1. **GitHub 重建 `data.js`，大約每 6 分鐘一次。** `.github/workflows/pages.yml` 每次部署完，就觸發下一次執行；下一次先在 `refresh-timer` 環境等 5 分鐘（環境的 wait timer，不占用 runner），再抓 API、部署。
 2. **開著的頁面每分鐘檢查一次 `data.js`。** 沒有即時連線時才用。有比較新的資料就直接重畫，不重新載入，也保留篩選；頁面在背景時暫停，切回來再檢查。資料超過 45 分鐘沒更新時，首頁會標成延遲，標題也不再寫「此刻」。
 
 部署時機：

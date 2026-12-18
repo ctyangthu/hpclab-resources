@@ -262,7 +262,7 @@ const readSnapshot = async () => {
   useNewer(JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))); // CDN 各節點可能不同步，只接受比較新的
 };
 
-let nextLive = 0, nextSnap = Date.now() + SNAP_MS, checking = false;
+let nextLive = 0, nextSnap = 0, checking = false; // 開頁時的 data.js 可能來自瀏覽器快取，所以馬上檢查一次
 const tick = async () => {
   if (checking || document.hidden) return;
   checking = true;
