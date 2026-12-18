@@ -1,5 +1,6 @@
 {
 let D, F, I, cards, busy; // 目前顯示的資料，由 use() 換上
+let infraChecked; // 最近一次向實驗室核對機房盤點的時間
 const PLACES = ['圖書館機房', 'ST430 機房', 'ST429 研究室', 'ST312 研究室'];
 const VIEWS = ['overview', 'gpus', 'clusters', 'machines', 'about'];
 const LAB = 'https://hpclab.thu.edu.tw'; // 伺服器要允許這個網站跨網域讀取（見 README），否則退回 data.js
@@ -27,6 +28,8 @@ const set = (sel, html) => { if (drawn[sel] !== html) { drawn[sel] = html; $(sel
 // ---------- 資料新舊：每次檢查都重算，資料舊了就不說「此刻」
 const ageMin = () => Math.max(0, (Date.now() - Date.parse(F.updated_at)) / 6e4);
 const ago = (min) => (min < 1 ? '不到 1 分鐘前' : min < 60 ? `${Math.floor(min)} 分鐘前` : min < 2880 ? `${Math.floor(min / 60)} 小時前` : `${Math.floor(min / 1440)} 天前`);
+// 盤點日期距離資料時間幾天
+const infraAge = () => Math.round((Date.parse(new Date(F.updated_at).toLocaleDateString('sv-SE', {timeZone: 'Asia/Taipei'})) - Date.parse(I.updated_at)) / 864e5);
 const hms = (ms) => new Date(ms).toLocaleTimeString('zh-TW', {timeZone: 'Asia/Taipei', hour12: false});
 let liveAt = 0; // 上次直接讀到即時資料的時間
 const isLive = () => Date.now() - liveAt < 4 * LIVE_MS;
@@ -90,8 +93,6 @@ const drawOverview = () => {
 
   // ---------- 首頁：值得注意
   {
-    const liveDay = new Date(F.updated_at).toLocaleDateString('sv-SE', {timeZone: 'Asia/Taipei'});
-    const age = Math.round((Date.parse(liveDay) - Date.parse(I.updated_at)) / 864e5);
     const items = [];
     const g = (v) => `<b>${esc(v)}</b>`;
     if (!busy.length) items.push(['', '目前沒有 GPU 在運算（使用率都低於 20%）。']);
@@ -105,7 +106,7 @@ const drawOverview = () => {
         + (noGpu.length ? `另外 ${noGpu.map((m) => esc(m.machine)).join('、')} 也還沒接上完整監控。` : '')]);
     }
     D.clusters.forEach((c) => c.services.filter((s) => /^待辦/.test(s)).forEach((s) => items.push(['', `基礎設施頁標註的待辦（${esc(c.name)}）：${esc(s.replace(/^待辦\s*·\s*/, ''))}。`])));
-    items.push(['', `基礎設施的盤點日期是 ${g(ymd(I.updated_at))}，比算力監控早 ${g(age)} 天。兩邊統計範圍不同，數字不能直接相比（例如 GPU ${g(F.gpus_total)} 張對 ${g(I.gpus)} 張），引用時要說明用的是哪一邊。`]);
+    items.push(['', `基礎設施的盤點日期是 ${g(ymd(I.updated_at))}，${infraAge() > 0 ? `比算力監控早 ${g(infraAge())} 天` : '和算力監控同一天'}。兩邊統計範圍不同，數字不能直接相比（例如 GPU ${g(F.gpus_total)} 張對 ${g(I.gpus)} 張），引用時要說明用的是哪一邊。`]);
     set('#notes', items.map(([cls, html]) => `<li class="${cls}">${html}</li>`).join(''));
   }
 
@@ -187,6 +188,8 @@ filter('#m-filter', 'm', drawMachines);
 
 // ---------- 機房叢集
 const drawClusters = () => {
+  $('#infra-age').textContent = infraAge() > 0 ? `${infraAge()} 天前` : '今天';
+  $('#infra-checked').textContent = tpe(infraChecked);
   const f = (v, unit, label, sub) => `<div><b>${v}<small>${unit}</small></b><span>${label}</span><em>${esc(sub)}</em></div>`;
   set('#infra-figs', [
     f(num(I.physical_nodes), '個', '實體節點', I.note_nodes),
@@ -209,13 +212,14 @@ const drawClusters = () => {
     const vms = table('虛擬機', ['名稱', '用途', '所在節點', '狀態'], c.vms.map((v) =>
       `<tr><td><b>${esc(v.vm)}</b></td><td class="w">${esc(v.use)}</td><td>${esc(v.host)}</td><td><span class="chip ${v.running ? '' : 'off'}">${v.running ? '運行中' : '已停止'}</span></td></tr>`));
     const svcs = c.services.length ? `<p class="sub">服務</p><ul class="svc">${c.services.map((s) => `<li class="${/^待辦/.test(s) ? 'todo' : ''}">${esc(s)}</li>`).join('')}</ul>` : '';
-    return `<article class="card" id="cluster-${esc(c.id)}"><div class="top"><h3>${esc(c.name)}</h3><span class="chip ${c.good ? '' : 'warn'}">${esc(c.status)}</span></div>`
+    return `<article class="card" id="cluster-${esc(c.id)}"><div class="top"><h3>${esc(c.name)}${c.subtitle ? ` <small>${esc(c.subtitle)}</small>` : ''}</h3><span class="chip ${c.good ? '' : 'warn'}">${esc(c.status)}</span></div>`
       + `<p class="stackline">${esc(c.stack)}</p>${quick}${meters}${nodes}${vms}${svcs}</article>`;
   }).join(''));
 };
 
 // ---------- 換上一份資料並重畫
-const use = (data) => {
+const use = (data, checked = data.fleet.updated_at) => {
+  infraChecked = checked;
   D = data; F = D.fleet; I = D.infra; cards = D.cards;
   busy = cards.filter(isBusy);
   drawOverview();
@@ -240,7 +244,7 @@ addEventListener('hashchange', () => route(true));
 route(false);
 
 // ---------- 自動更新：先直接讀實驗室 API，讀不到就用 GitHub 定期重建的 data.js
-const useNewer = (data) => { if (Date.parse(data.fleet.updated_at) > Date.parse(F.updated_at)) use(data); };
+const useNewer = (data, checked) => { if (Date.parse(data.fleet.updated_at) > Date.parse(F.updated_at)) use(data, checked); };
 const api = async (name) => {
   const r = await fetch(`${LAB}/api/${name}`, {cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(10e3)});
   if (!r.ok) throw new Error(`${name} ${r.status}`);
@@ -253,7 +257,7 @@ const readLive = async () => {
   const data = buildHPC(g, c);
   if (infraDue) { rawInfra = c; infraAt = Date.now(); }
   liveAt = Date.now();
-  useNewer(data);
+  useNewer(data, infraAt);
 };
 const readSnapshot = async () => {
   const r = await fetch('data.js', {cache: 'no-cache'});

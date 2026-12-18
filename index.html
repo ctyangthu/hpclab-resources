@@ -142,6 +142,7 @@ td.hot{color:var(--orgtx);font-weight:600}
 @media(min-width:601px){.card td{white-space:nowrap}.card td.w{white-space:normal;min-width:12em}}
 .card{background:var(--card);border:1px solid var(--rule);border-radius:8px;padding:18px 20px}
 .card .top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;align-items:center}
+.card h3 small{font:400 14px var(--tx);color:var(--mut);white-space:nowrap}
 .stackline{margin:6px 0 14px;font-size:14px;color:var(--mut)}
 .meter{margin-top:12px}
 .meter div{display:flex;justify-content:space-between;gap:12px;font-size:14px}
@@ -243,7 +244,7 @@ footer nav a{padding:6px 0}
     <div class="band">
       <div class="wrap">
         <h1>機房叢集</h1>
-        <p class="intro">取自實驗室的運算基礎設施頁，盤點日期 <span class="t-infra">—</span>。資料經 SSH、OpenStack、Ceph 與 Proxmox API 收集，不是即時監控；範圍只有機房裡的叢集，和「每張 GPU」的全實驗室範圍不同。</p>
+        <p class="intro">取自實驗室的<a href="https://hpclab.thu.edu.tw/infrastructure" target="_blank" rel="noopener">運算基礎設施頁</a>，盤點日期 <b><span class="t-infra">—</span></b>（<span id="infra-age">—</span>）。本站最近一次核對：<span id="infra-checked">—</span>；實驗室發布新的盤點後，這裡會自動換上。資料經 SSH、OpenStack、Ceph 與 Proxmox API 收集，不是即時監控；範圍只有機房裡的叢集，和「每張 GPU」的全實驗室範圍不同。</p>
         <div class="infra-figs" id="infra-figs"></div>
         <div class="cards" id="cluster-cards"></div>
       </div>
