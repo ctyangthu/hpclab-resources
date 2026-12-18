@@ -2,7 +2,11 @@
 let D, F, I, cards, busy; // 目前顯示的資料，由 use() 換上
 const PLACES = ['圖書館機房', 'ST430 機房', 'ST429 研究室', 'ST312 研究室'];
 const VIEWS = ['overview', 'gpus', 'clusters', 'machines', 'about'];
-const CHECK_MS = 60e3;  // 頁面開著時，多久檢查一次有沒有新資料
+const LAB = 'https://hpclab.thu.edu.tw'; // 伺服器要允許這個網站跨網域讀取（見 README），否則退回 data.js
+const LIVE_MS = 15e3;   // 即時讀取間隔，和實驗室自己的監控頁相同
+const INFRA_MS = 600e3; // 機房盤點不是即時資料，10 分鐘讀一次
+const RETRY_MS = 300e3; // 直接讀不到時，多久再試一次
+const SNAP_MS = 60e3;   // 沒有即時連線時，多久檢查一次 data.js
 const STALE_MIN = 45;   // 資料超過這麼久沒更新，就標成延遲
 
 const $ = (s) => document.querySelector(s);
@@ -16,21 +20,28 @@ const pIdx = (p) => { const i = PLACES.indexOf(p); return i < 0 ? PLACES.length 
 const isBusy = (c) => c.util_pct != null && c.util_pct >= 20;
 const isHeld = (c) => c.util_pct != null && c.util_pct < 20 && c.vram_used_pct >= 50;
 const byName = (a, b) => String(a).localeCompare(String(b), 'zh-TW', {numeric: true});
-const set = (sel, html) => { const e = $(sel); if (e) e.innerHTML = html; };
+const drawn = {};
+// 內容沒變就不重畫，保留捲動位置與焦點
+const set = (sel, html) => { if (drawn[sel] !== html) { drawn[sel] = html; $(sel).innerHTML = html; } };
 
 // ---------- 資料新舊：每次檢查都重算，資料舊了就不說「此刻」
 const ageMin = () => Math.max(0, (Date.now() - Date.parse(F.updated_at)) / 6e4);
 const ago = (min) => (min < 1 ? '不到 1 分鐘前' : min < 60 ? `${Math.floor(min)} 分鐘前` : min < 2880 ? `${Math.floor(min / 60)} 小時前` : `${Math.floor(min / 1440)} 天前`);
+const hms = (ms) => new Date(ms).toLocaleTimeString('zh-TW', {timeZone: 'Asia/Taipei', hour12: false});
+let liveAt = 0; // 上次直接讀到即時資料的時間
+const isLive = () => Date.now() - liveAt < 4 * LIVE_MS;
 const drawFresh = () => {
-  const min = ageMin(), stale = min >= STALE_MIN;
+  const live = isLive(), min = ageMin(), stale = !live && min >= STALE_MIN;
   const when = stale ? ago(min) : '此刻';
   $('#headline').textContent = `${num(F.gpus_total)} 張 GPU，${when}${busy.length ? ` ${busy.length} 張在運算` : '全部閒置'}`;
-  document.querySelectorAll('.t-ago').forEach((e) => { e.textContent = ago(min); });
+  document.querySelectorAll('.t-ago').forEach((e) => { e.textContent = live ? '即時' : ago(min); });
   const box = $('#fresh');
-  box.classList.toggle('stale', stale);
-  box.querySelector('span').textContent = stale
-    ? `資料是${ago(min)}的，更新延遲了。頁面會繼續檢查，有新資料就自動換上。`
-    : `${ago(min)}更新。頁面開著時會自動換上新資料，不用重新整理。`;
+  box.className = `fresh${live ? ' live' : stale ? ' stale' : ''}`;
+  box.querySelector('span').textContent = live
+    ? `即時連線中，每 ${LIVE_MS / 1e3} 秒更新，最近一次 ${hms(liveAt)}。`
+    : stale
+      ? `資料是${ago(min)}的，更新延遲了。頁面會繼續檢查，有新資料就自動換上。`
+      : `${ago(min)}更新。頁面開著時會自動換上新資料，不用重新整理。`;
 };
 
 const drawOverview = () => {
@@ -228,29 +239,55 @@ const route = (scroll) => {
 addEventListener('hashchange', () => route(true));
 route(false);
 
-// ---------- 自動更新：data.js 由 GitHub 定期重建，頁面看得到時才檢查
-let checkedAt = Date.now(), checking = false;
-const check = async () => {
+// ---------- 自動更新：先直接讀實驗室 API，讀不到就用 GitHub 定期重建的 data.js
+const useNewer = (data) => { if (Date.parse(data.fleet.updated_at) > Date.parse(F.updated_at)) use(data); };
+const api = async (name) => {
+  const r = await fetch(`${LAB}/api/${name}`, {cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(10e3)});
+  if (!r.ok) throw new Error(`${name} ${r.status}`);
+  return r.json();
+};
+let rawInfra = null, infraAt = 0, fails = 0;
+const readLive = async () => {
+  const infraDue = !rawInfra || Date.now() - infraAt >= INFRA_MS;
+  const [g, c] = await Promise.all([api('gpus'), infraDue ? api('cluster-status') : rawInfra]);
+  const data = buildHPC(g, c);
+  if (infraDue) { rawInfra = c; infraAt = Date.now(); }
+  liveAt = Date.now();
+  useNewer(data);
+};
+const readSnapshot = async () => {
+  const r = await fetch('data.js', {cache: 'no-cache'});
+  if (!r.ok) return;
+  const t = await r.text();
+  useNewer(JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1))); // CDN 各節點可能不同步，只接受比較新的
+};
+
+let nextLive = 0, nextSnap = Date.now() + SNAP_MS, checking = false;
+const tick = async () => {
   if (checking || document.hidden) return;
   checking = true;
-  checkedAt = Date.now();
-  try {
-    const r = await fetch('data.js', {cache: 'no-cache'});
-    if (r.ok) {
-      const t = await r.text();
-      const next = JSON.parse(t.slice(t.indexOf('{'), t.lastIndexOf('}') + 1));
-      // CDN 各節點可能不同步，只接受比較新的資料
-      if (Date.parse(next.fleet.updated_at) > Date.parse(F.updated_at)) use(next);
+  if (Date.now() >= nextLive) {
+    try {
+      await readLive();
+      fails = 0;
+      nextLive = Date.now() + LIVE_MS;
+    } catch {
+      // 曾經連上過就先密集重試，連續失敗再拉長；從沒連上（多半是伺服器未開放）就隔 5 分鐘
+      fails += 1;
+      nextLive = Date.now() + (liveAt ? Math.min(RETRY_MS, LIVE_MS * 2 ** (fails - 1)) : RETRY_MS);
     }
-  } catch { /* 斷線或不允許連線：保留現有資料，下次再試 */ } finally { checking = false; }
+  }
+  if (!isLive() && Date.now() >= nextSnap) {
+    nextSnap = Date.now() + SNAP_MS;
+    try { await readSnapshot(); } catch { /* 斷線：保留現有資料，下次再試 */ }
+  }
+  checking = false;
   drawFresh();
 };
-setInterval(check, CHECK_MS);
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) return;
-  drawFresh();
-  if (Date.now() - checkedAt >= CHECK_MS) check();
-});
+// 頁面在背景時暫停，切回來馬上補一次
+setInterval(tick, 1e3);
+document.addEventListener('visibilitychange', tick);
 
 use(window.HPC);
+tick();
 }

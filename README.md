@@ -5,13 +5,14 @@
 - 算力監控 https://hpclab.thu.edu.tw/gpus（`/api/gpus`，即時遙測）
 - 運算基礎設施 https://hpclab.thu.edu.tw/infrastructure（`/api/cluster-status`，盤點快照）
 
-這兩個 API 沒有開放跨網域讀取，所以網站不直接連線，而是讀 GitHub 定期重建的 `data.js`。
+頁面優先由瀏覽器直接讀這兩個 API（每 15 秒），需要實驗室的伺服器開放跨網域讀取，見「開啟即時更新」。讀不到時，改用 GitHub 定期重建的 `data.js`。
 
 ## 檔案
 
-- `index.html`、`app.js`、`data.js`：網站本身，純靜態，不用任何套件。頁面用網址的 `#` 切換：`#overview`、`#gpus`、`#clusters`、`#machines`、`#about`。
+- `index.html`、`app.js`、`transform.js`、`data.js`：網站本身，純靜態，不用任何套件。頁面用網址的 `#` 切換：`#overview`、`#gpus`、`#clusters`、`#machines`、`#about`。
 - `build/fetch_api.py <資料夾>`：抓兩個 API，存成 `api-gpus.json`、`api-cluster-status.json`。
-- `build/build_data.py <api-gpus.json> <api-cluster-status.json> <data.js>`：產生 `data.js`。
+- `transform.js`：把兩個 API 的 JSON 轉成網站用的資料，頁面與下面的產生程式共用，計算規則只寫在這裡。
+- `build/build_data.js <api-gpus.json> <api-cluster-status.json> <data.js>`：用 Node 產生 `data.js`。
 
 ## 網站與自動更新
 
@@ -20,7 +21,7 @@
 資料分兩段更新：
 
 1. **GitHub 重建 `data.js`，大約每 10 分鐘一次。** `.github/workflows/pages.yml` 每次部署完，就觸發下一次執行；下一次先在 `refresh-timer` 環境等 10 分鐘（環境的 wait timer，不占用 runner），再抓 API、部署。
-2. **開著的頁面每分鐘檢查一次 `data.js`。** 有比較新的資料就直接重畫，不重新載入，也保留篩選；頁面在背景時暫停，切回來再檢查。資料超過 45 分鐘沒更新時，首頁會標成延遲，標題也不再寫「此刻」。
+2. **開著的頁面每分鐘檢查一次 `data.js`。** 沒有即時連線時才用。有比較新的資料就直接重畫，不重新載入，也保留篩選；頁面在背景時暫停，切回來再檢查。資料超過 45 分鐘沒更新時，首頁會標成延遲，標題也不再寫「此刻」。
 
 部署時機：
 
@@ -36,13 +37,51 @@
 
 部署時重新產生的 `data.js` 不會寫回 repo，所以 repo 裡的 `data.js` 只是備用資料。
 
-想做到秒級即時，要由實驗室的伺服器替兩個 API 加上 `Access-Control-Allow-Origin: https://ctyangthu.github.io`，頁面才能直接讀。
+## 開啟即時更新（實驗室伺服器）
+
+瀏覽器只有在 API 的回應帶有下面這個標頭時，才准許頁面讀取：
+
+```
+Access-Control-Allow-Origin: https://ctyangthu.github.io
+```
+
+兩個 API 本來就公開，這個標頭只是准許這個網址的網頁讀它們，不會多開放其他資料。下面兩種做法擇一，設定好之後網站不用改，頁面會自己切成即時。
+
+**做法一：Express（建議，只影響這兩個 API）。** 加在這兩個路由之前：
+
+```js
+app.use(['/api/gpus', '/api/cluster-status'], (req, res, next) => {
+  res.set('Access-Control-Allow-Origin', 'https://ctyangthu.github.io');
+  next();
+});
+```
+
+**做法二：ingress-nginx 的 annotations（會套用到該 Ingress 的所有路徑）。** 從回應標頭推測前面是 ingress-nginx，請先確認：
+
+```yaml
+nginx.ingress.kubernetes.io/enable-cors: "true"
+nginx.ingress.kubernetes.io/cors-allow-origin: "https://ctyangthu.github.io"
+nginx.ingress.kubernetes.io/cors-allow-methods: "GET, OPTIONS"
+nginx.ingress.kubernetes.io/cors-allow-credentials: "false"
+```
+
+兩種不要同時用，標頭重複時瀏覽器會拒絕。檢查是否生效（應該只印出一行）：
+
+```bash
+curl -sD - -o /dev/null -H "Origin: https://ctyangthu.github.io" https://hpclab.thu.edu.tw/api/gpus | grep -i access-control-allow-origin
+```
+
+頁面的行為：
+
+- 算力監控每 15 秒讀一次，和實驗室自己的監控頁相同；機房盤點 10 分鐘讀一次。頁面在背景時暫停。
+- 連線中斷超過 1 分鐘，就退回 `data.js`，並繼續重試；恢復後自動接回即時。
+- 從沒連上過（伺服器還沒開放）時，每 5 分鐘再試一次。這時瀏覽器主控台會出現 CORS 錯誤，屬於正常。
 
 ## 在本機更新資料
 
 ```bash
 python3 -I build/fetch_api.py raw
-python3 -I build/build_data.py raw/api-gpus.json raw/api-cluster-status.json data.js
+node build/build_data.js raw/api-gpus.json raw/api-cluster-status.json data.js
 ```
 
 本機預覽：`python3 -m http.server 4202`，再開 http://localhost:4202/。
