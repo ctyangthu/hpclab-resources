@@ -59,11 +59,11 @@ const drawOverview = () => {
   });
 
   // ---------- 首頁：標題與數字
-  const fig = (v, unit, label, sub) =>
-    `<div class="fig"><b>${v}<small>${unit}</small></b><span>${label}</span><em>${sub}</em></div>`;
+  const fig = (v, unit, label, sub, cls = '') =>
+    `<div class="fig ${cls}"><b>${v}<small>${unit}</small></b><span>${label}</span><em>${sub}</em></div>`;
   set('#figs', [
     fig(num(F.gpus_total), '張', 'GPU', `${num(F.gpus_live)} 張即時回報`),
-    fig(num(busy.length), '張', '運算中', '使用率達 20%'),
+    fig(num(busy.length), '張', '運算中', '使用率達 20%', busy.length ? 'run' : ''),
     fig(num(F.vram_total_gb), 'GB', '標稱顯存', '各卡規格容量加總'),
     fig(num(F.machines_physical), '台', '實體機', `另有 ${num(F.vms)} 台 VM`),
     fig(num(F.cpu_threads), '條', 'CPU 執行緒', '實體機合計'),

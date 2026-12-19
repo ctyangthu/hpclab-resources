@@ -5,18 +5,20 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HPC Lab 運算資源</title>
 <meta name="claude:search" content="東海大學高效能計算實驗室的運算資源網站：全實驗室 GPU、實體機與機房叢集的彙整。首頁依機房與研究室列出每張 GPU，標出運算中、閒置、顯存被佔或沒有資料，並顯示使用率與顯存；另有每張 GPU、機房叢集、監控端點與資料說明等頁。類似 GPU 叢集監控看板或機房資源盤點網站。">
-<meta name="theme-color" content="#0b4a50">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='6' fill='%230b5d63'/%3E%3Cpath d='M7 8h14v4H7zM7 16h14v4H7z' fill='%23fff'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#ca4f0f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='6' fill='%23ca4f0f'/%3E%3Cpath d='M7 8h14v4H7zM7 16h14v4H7z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap">
 <style>
 :root{color-scheme:light dark;
---bg:light-dark(#fff,#0d1416);--ground:light-dark(#f3f6f6,#111b1e);--panel:light-dark(#fff,#162327);
---ink:light-dark(#14191c,#e8eff0);--mut:light-dark(#52616a,#9fb1b6);--rule:light-dark(#d8e0e2,#2a3b40);
---acc:light-dark(#0b5d63,#5fc6ca);--accink:light-dark(#fff,#0a1a1c);--tint:light-dark(#e2eff0,#17373b);--track:light-dark(#e3e9ea,#2a3b40);
---amb:light-dark(#8a5000,#f2b866);--ambbg:light-dark(#fcf0da,#3a2c14);--red:light-dark(#b0271c,#ff9a8c);--redbg:light-dark(#fbe7e4,#43201c);
---field:light-dark(#0b4a50,#0b2c30);--fieldmut:#b5d3d5;--fieldrule:rgba(255,255,255,.2);
+/* 品牌色是高鐵橘 #ca4f0f，只用在頁首、導覽、按鈕和叢集用量；GPU 狀態不用橘色，避免和紅色混淆 */
+--bg:light-dark(#fff,#141416);--ground:light-dark(#f6f6f7,#1a1a1d);--panel:light-dark(#fff,#222226);
+--ink:light-dark(#1c1c1f,#f0f0f2);--mut:light-dark(#5c5b60,#b0b0b6);--rule:light-dark(#dcdcdf,#37373c);--track:light-dark(#e6e6e9,#3a3a40);
+--acc:light-dark(#ca4f0f,#ffa56b);--accink:light-dark(#fff,#241000);--field:light-dark(#ca4f0f,#9a3a0a);--foot:light-dark(#2b2b2e,#0e0e10);
+/* GPU 狀態：紅＝運算中，藍＝顯存被佔，灰＝閒置 */
+--run:light-dark(#9e0019,#ff5b5b);--runink:light-dark(#fff,#2a0206);--runbg:light-dark(#fcebec,#351b1e);
+--held:light-dark(#1f5fa8,#5a9be6);--heldbg:light-dark(#e3eefb,#1c3048);--idle:light-dark(#85848a,#8e8d95);
 --font:Inter,"Noto Sans TC",system-ui,sans-serif}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -59,20 +61,22 @@ button{font:inherit;color:inherit}
 .hero{background:var(--field);color:#fff}
 .hero :focus-visible{outline-color:#fff}
 #headline span{display:inline-block}
-.hero .lede{max-width:44em;margin-top:10px;color:var(--fieldmut)}
+.hero .lede{max-width:44em;margin-top:10px}
 .fresh{display:flex;align-items:baseline;gap:9px;margin-top:14px;font-size:15px;font-weight:500}
-.fresh i{flex:none;width:9px;height:9px;border-radius:50%;background:#7fd6d2}
-.fresh.stale i{background:#ffc46b}
+.fresh i{flex:none;width:9px;height:9px;border-radius:50%;background:#fff}
+.fresh.stale i{background:none;box-shadow:inset 0 0 0 2px #fff}
 @media(prefers-reduced-motion:no-preference){.fresh.live i{animation:pulse 2s ease-in-out infinite}}
 @keyframes pulse{50%{opacity:.35}}
-.figs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin-top:28px;border-top:1px solid var(--fieldrule)}
+.figs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));}
+.figband{padding-block:clamp(10px,1.4vw,20px) clamp(20px,2.4vw,34px)}
 .fig{padding:16px 16px 0 0}
 .fig b{display:block;font-weight:700;font-size:clamp(26px,2.7vw,36px);line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fig small{font-size:15px;font-weight:500;margin-left:4px}
 .fig span{display:block;font-weight:600;margin-top:4px}
-.fig em{display:block;font-style:normal;font-size:14px;color:var(--fieldmut)}
-@media(max-width:1000px){.figs{grid-template-columns:repeat(3,minmax(0,1fr))}.fig{padding-bottom:14px}.fig:nth-child(-n+3){border-bottom:1px solid var(--fieldrule)}}
-@media(max-width:520px){.figs{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:22px}.fig{border-bottom:1px solid var(--fieldrule)}.fig:nth-last-child(-n+2){border-bottom:0;padding-bottom:0}}
+.fig em{display:block;font-style:normal;font-size:14px;color:var(--mut)}
+.fig.run b{color:var(--run)}
+@media(max-width:1000px){.figs{grid-template-columns:repeat(3,minmax(0,1fr))}.fig{padding-bottom:14px}.fig:nth-child(-n+3){border-bottom:1px solid var(--rule)}}
+@media(max-width:520px){.figs{grid-template-columns:repeat(2,minmax(0,1fr))}.fig{border-bottom:1px solid var(--rule)}.fig:nth-last-child(-n+2){border-bottom:0;padding-bottom:0}}
 
 /* 區塊標題 */
 .head{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:6px 24px;margin-bottom:16px}
@@ -84,8 +88,8 @@ button{font:inherit;color:inherit}
 .legend li{display:flex;align-items:center;gap:7px}
 .legend b{font-variant-numeric:tabular-nums}
 .legend i{width:12px;height:12px;border-radius:3px;border:1px solid var(--mut);background:var(--panel)}
-.legend .busy i{background:var(--acc);border-color:var(--acc)}
-.legend .held i{background:var(--ambbg);border-color:var(--amb)}
+.legend .busy i{background:var(--run);border-color:var(--run)}
+.legend .held i{background:var(--held);border-color:var(--held)}
 .legend .off i{border-style:dashed;background:transparent}
 .site{display:grid;grid-template-columns:184px minmax(0,1fr);gap:12px 28px;padding-block:20px;border-top:1px solid var(--rule)}
 .site header p{font-size:14px;color:var(--mut);margin-top:4px}
@@ -95,18 +99,20 @@ button{font:inherit;color:inherit}
 .tile .t b{font-weight:600;line-height:1.4}
 .tile .t span{flex:none;font-size:13px;color:var(--mut)}
 .tile>p{font-size:14px;color:var(--mut);line-height:1.45}
-.tile.busy{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
-.tile.busy .t span{background:var(--acc);color:var(--accink);font-weight:600;border-radius:4px;padding:1px 7px}
-.tile.held{border-color:var(--amb)}
-.tile.held .t span{background:var(--ambbg);color:var(--amb);font-weight:600;border-radius:4px;padding:1px 7px}
+.tile.busy{background:var(--runbg);border-color:var(--run);box-shadow:inset 0 0 0 1px var(--run)}
+.tile.busy .t span{background:var(--run);color:var(--runink);font-weight:600;border-radius:4px;padding:1px 7px}
+.tile.held{border-color:var(--held)}
+.tile.held .t span{background:var(--heldbg);color:var(--held);font-weight:600;border-radius:4px;padding:1px 7px}
 .tile.off{background:transparent;border-style:dashed;border-color:color-mix(in srgb,var(--mut) 55%,transparent)}
 .m{display:grid;grid-template-columns:3em minmax(0,1fr) 2.9em;align-items:center;gap:8px;font-size:13px;margin-top:7px;line-height:1.3}
 .m+.m{margin-top:4px}
 .m span{color:var(--mut)}
 .m b{font-weight:500;text-align:right;font-variant-numeric:tabular-nums}
 .m i,.util,.meter p{display:block;height:6px;border-radius:3px;background:var(--track);overflow:hidden}
-.m u,.util i,.meter p i{display:block;height:100%;background:var(--acc)}
-.held .m.v u{background:var(--amb)}
+.m u,.util i,.meter p i{display:block;height:100%;background:var(--idle)}
+.meter p i{background:var(--acc)}
+.busy .m u,.hot .util i{background:var(--run)}
+.held .m.v u{background:var(--held)}
 @media(max-width:900px){.site{grid-template-columns:minmax(0,1fr)}.site header{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}.site header p{margin:0}}
 @media(max-width:480px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.tile{padding:10px}.tile .t{flex-direction:column;align-items:flex-start;gap:3px}.m{grid-template-columns:minmax(0,1fr) auto;gap:2px 6px}.m i{grid-column:1/-1;grid-row:2}}
 
@@ -116,8 +122,8 @@ button{font:inherit;color:inherit}
 .notes{border-top:2px solid var(--ink)}
 .notes li{padding:12px 0 12px 20px;border-bottom:1px solid var(--rule);position:relative}
 .notes li::before{content:"";position:absolute;left:0;top:21px;width:8px;height:8px;border-radius:2px;background:var(--mut)}
-.notes li.run::before{background:var(--acc)}
-.notes li.warn::before{background:var(--amb)}
+.notes li.run::before{background:var(--run)}
+.notes li.warn::before{background:var(--held)}
 .notes b{font-weight:600;font-variant-numeric:tabular-nums}
 .mrows{border-top:2px solid var(--ink)}
 .mrow{display:grid;grid-template-columns:9.5em minmax(0,1fr);gap:2px 16px;padding:10px 0;border-bottom:1px solid var(--rule);align-items:center}
@@ -126,8 +132,8 @@ button{font:inherit;color:inherit}
 .mrow p{grid-column:2}
 .mb{display:grid;grid-template-columns:minmax(0,1fr) 8em;gap:12px;align-items:center;font-size:14px}
 .mb div{display:flex}
-.mb i{height:14px;background:color-mix(in srgb,var(--acc) 28%,var(--bg));display:block}
-.mb i.b{background:var(--acc)}
+.mb i{height:14px;background:color-mix(in srgb,var(--idle) 45%,var(--bg));display:block}
+.mb i.b{background:var(--run)}
 .mb i+i{margin-left:2px}
 @media(max-width:400px){.mrow{grid-template-columns:7.5em minmax(0,1fr)}}
 
@@ -143,12 +149,12 @@ dd{font-weight:600;font-variant-numeric:tabular-nums;line-height:1.35}
 .cl:hover svg{color:var(--acc)}
 @media(max-width:900px){.cl{grid-template-columns:minmax(0,1fr) auto;padding-inline:0}.cl dl{grid-column:1/-1}.cl svg{display:none}}
 
-/* 狀態標籤：主色＝正常或運作，琥珀＝要注意，紅＝異常，灰＝沒有資料 */
-.chip{display:inline-block;justify-self:start;font-size:13px;font-weight:600;line-height:1.4;padding:2px 8px;border-radius:4px;background:var(--tint);color:var(--acc)}
-.chip.busy{background:var(--acc);color:var(--accink)}
-.chip.warn{background:var(--ambbg);color:var(--amb)}
-.chip.bad{background:var(--redbg);color:var(--red)}
-.chip.off{background:var(--track);color:var(--mut)}
+/* 狀態標籤：紅＝運算中，藍＝要注意，深灰實心＝異常，淺灰＝正常，外框＝沒有資料或停止 */
+.chip{display:inline-block;justify-self:start;font-size:13px;font-weight:600;line-height:1.4;padding:1px 8px;border-radius:4px;border:1px solid transparent;background:var(--track);color:var(--ink)}
+.chip.busy{background:var(--run);color:var(--runink)}
+.chip.warn{background:var(--heldbg);color:var(--held)}
+.chip.bad{background:var(--ink);color:var(--bg)}
+.chip.off{background:transparent;border-color:var(--rule);color:var(--mut)}
 
 /* 篩選 */
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
@@ -166,8 +172,8 @@ th:first-child,td:first-child{padding-left:0}
 th:last-child,td:last-child{padding-right:0}
 td b{font-weight:600}
 th.num,td.num{text-align:right;white-space:nowrap}
-td.hot{color:var(--acc);font-weight:600}
-td.warm{color:var(--amb);font-weight:600}
+td.hot{color:var(--run);font-weight:600}
+td.warm{color:var(--held);font-weight:600}
 .util{display:inline-block;width:48px;vertical-align:middle;margin-left:8px}
 @media(min-width:1241px){.rows td{white-space:nowrap}.rows tbody tr:hover{background:var(--ground)}}
 @media(max-width:1240px){
@@ -212,7 +218,7 @@ td.warm{color:var(--amb);font-weight:600}
 .card table{font-size:14px}
 .card td,.card th{padding-block:8px}
 .svc li{font-size:15px;padding:7px 0;border-bottom:1px solid var(--rule)}
-.svc li.todo{color:var(--amb);font-weight:600}
+.svc li.todo{color:var(--held);font-weight:600}
 @container(max-width:980px){.split{grid-template-columns:minmax(0,1fr)}}
 @container(max-width:520px){
   .quick{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -243,7 +249,7 @@ td.warm{color:var(--amb);font-weight:600}
   .scope td+td::before{content:attr(data-l) "：";color:var(--mut)}
 }
 
-footer{background:var(--field);color:var(--fieldmut);font-size:15px}
+footer{background:var(--foot);color:#c9c9ce;font-size:15px}
 footer .wrap{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px 48px}
 footer b{color:#fff;font-size:17px}
 footer p{margin-top:8px}
@@ -275,8 +281,10 @@ footer :focus-visible{outline-color:#fff}
         <h1 id="headline">HPC Lab 運算資源</h1>
         <p class="lede">東海大學高效能計算實驗室的即時遙測，資料時間 <span class="t-live">—</span>。</p>
         <p class="fresh" id="fresh"><i></i><span></span></p>
-        <div class="figs" id="figs"></div>
       </div>
+    </div>
+    <div class="band figband">
+      <div class="wrap"><div class="figs" id="figs"></div></div>
     </div>
     <div class="band ground">
       <div class="wrap">
@@ -291,7 +299,7 @@ footer :focus-visible{outline-color:#fff}
           <ul class="notes" id="notes"></ul>
         </div>
         <div>
-          <div class="head"><h2>GPU 型號</h2><p class="mut">依單卡顯存排序，深色是運算中</p></div>
+          <div class="head"><h2>GPU 型號</h2><p class="mut">依單卡顯存排序，紅色是運算中</p></div>
           <div class="mrows" id="models"></div>
         </div>
       </div>
