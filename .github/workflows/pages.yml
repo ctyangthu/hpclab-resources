@@ -57,11 +57,11 @@ jobs:
           fi
       - name: Assemble site
         if: steps.refresh.outputs.deploy == 'true'
-        # 程式網址帶上版本號：Pages 會快取 10 分鐘，改版後不能讓新的 index.html 配到快取裡的舊程式
+        # 程式網址帶上版本號：Pages 會快取 10 分鐘，改版後不能讓新的 index.html 配到快取裡的舊程式或舊格式的資料
         run: |
           mkdir _site && cp app.js transform.js data.js _site/
-          sed -E "s/src=\"(app|transform)\.js\"/src=\"\1.js?v=${GITHUB_SHA::7}\"/" index.html > _site/index.html
-          test "$(grep -c '\.js?v=' _site/index.html)" = 2
+          sed -E "s/src=\"(app|transform|data)\.js\"/src=\"\1.js?v=${GITHUB_SHA::7}\"/" index.html > _site/index.html
+          test "$(grep -c '\.js?v=' _site/index.html)" = 3
       - uses: actions/configure-pages@v6
         if: steps.refresh.outputs.deploy == 'true'
       - uses: actions/upload-pages-artifact@v5
