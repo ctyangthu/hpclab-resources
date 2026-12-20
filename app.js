@@ -1,7 +1,7 @@
 {
 let D, F, I, cards, busy; // 目前顯示的資料，由 use() 換上
 let infraChecked; // 最近一次向實驗室核對機房盤點的時間
-const PLACES = ['圖書館機房', 'ST430 機房', 'ST429 研究室', 'ST312 研究室'];
+const PLACES = ['圖書館機房', 'ST430 機房', 'ST429 研究室', 'ST312 研究室', '總務處'];
 const VIEWS = ['overview', 'gpus', 'clusters', 'machines', 'about'];
 const LAB = 'https://hpclab.thu.edu.tw'; // 伺服器要允許這個網站跨網域讀取（見 README），否則退回 data.js
 const LIVE_MS = 15e3;   // 即時讀取間隔，和實驗室自己的監控頁相同
@@ -18,8 +18,10 @@ const tpe = (iso) => new Date(iso).toLocaleString('zh-TW', {timeZone: 'Asia/Taip
 const ymd = (s) => String(s).replaceAll('-', '/');
 const short = (m) => String(m).replace(/^NVIDIA\s+/, '');
 const pIdx = (p) => { const i = PLACES.indexOf(p); return i < 0 ? PLACES.length : i; };
-const isBusy = (c) => c.util_pct != null && c.util_pct >= 20;
-const isHeld = (c) => c.util_pct != null && c.util_pct < 20 && c.vram_used_pct >= 50;
+const isBusy = (c) => c.busy; // 判斷規則在 transform.js
+const isHeld = (c) => c.held;
+const isGa = (c) => c.source === 'thu-ga';
+const rate = (c) => (isGa(c) ? '占用率' : '使用率'); // 總務處給的是對外占用率，不能和 GPU 使用率混用
 const byName = (a, b) => String(a).localeCompare(String(b), 'zh-TW', {numeric: true});
 const drawn = {};
 // 內容沒變就不重畫，保留捲動位置與焦點
@@ -63,11 +65,11 @@ const drawOverview = () => {
     `<div class="fig ${cls}"><b>${v}<small>${unit}</small></b><span>${label}</span><em>${sub}</em></div>`;
   set('#figs', [
     fig(num(F.gpus_total), '張', 'GPU', `${num(F.gpus_live)} 張即時回報`),
-    fig(num(busy.length), '張', '運算中', '使用率達 20%', busy.length ? 'run' : ''),
-    fig(num(F.vram_total_gb), 'GB', '標稱顯存', '各卡規格容量加總'),
+    fig(num(busy.length), '張', '運算中', '使用率達 20%；總務處依來源判斷', busy.length ? 'run' : ''),
+    fig(num(F.vram_total_gb), 'GB', '標稱顯存', '獨立顯存加總，不含統一記憶體'),
     fig(num(F.machines_physical), '台', '實體機', `另有 ${num(F.vms)} 台 VM`),
     fig(num(F.cpu_threads), '條', 'CPU 執行緒', '實體機合計'),
-    fig(num(F.ram_total_gb), 'GB', '記憶體', '實體機合計'),
+    fig(num(F.ram_total_gb), 'GB', '記憶體', F.unified_total_gb ? `實體機合計，含統一記憶體 ${num(F.unified_total_gb)} GB` : '實體機合計'),
   ].join(''));
 
   // ---------- 首頁：各地點的 GPU
@@ -78,14 +80,19 @@ const drawOverview = () => {
   const tile = (c) => {
     const k = state(c);
     return `<li class="tile ${k}"><div class="t"><b>${esc(c.machine)}</b><span>${STATES[k]}</span></div><p>${esc(short(c.model))}</p>`
-      + (k === 'off' ? `<p>${esc(c.status)}</p>` : meter('使用率', c.util_pct) + meter('顯存', c.vram_used_pct, 'v')) + '</li>';
+      + (c.unified_gb ? `<p>${num(c.unified_gb)} GB 統一記憶體</p>` : '')
+      + (k === 'off' ? `<p>${esc(c.status)}</p>` : meter(rate(c), c.util_pct) + (c.unified_gb ? '' : meter('顯存', c.vram_used_pct, 'v'))) + '</li>';
   };
   const places = [...new Set([...PLACES, ...cards.map((c) => c.place)])].filter((p) => cards.some((c) => c.place === p));
   set('#fleet', places.map((p) => {
-    const list = cards.filter((c) => c.place === p).sort((a, b) => (b.vram_gb || 0) - (a.vram_gb || 0) || byName(a.machine, b.machine));
-    const vram = list.reduce((s, c) => s + (Number(c.vram_gb) || 0), 0);
+    const list = cards.filter((c) => c.place === p).sort((a, b) => (b.vram_gb || b.unified_gb || 0) - (a.vram_gb || a.unified_gb || 0) || byName(a.machine, b.machine));
+    const sum = (key) => list.reduce((s, c) => s + (Number(c[key]) || 0), 0);
+    const uni = sum('unified_gb');
+    const mem = uni ? `獨立顯存 ${num(sum('vram_gb'))} GB，統一記憶體 ${num(uni)} GB` : `共 ${num(sum('vram_gb'))} GB`;
+    const ga = list.filter(isGa), at = ga.map((c) => c.sampled_at).filter(Boolean).sort()[0]; // 最早的一筆採樣
+    const src = !ga.length ? '' : at ? `，${hms(Date.parse(at))} 起的採樣` : '，目前沒有採樣，只列設備清冊';
     const hosts = D.machines.filter((m) => m.place === p && m.kind === '實體機').length;
-    return `<section class="site"><header><h3>${esc(p)}</h3><p>${list.length} 張 GPU，共 ${num(vram)} GB，${hosts} 台實體機</p></header><ul class="tiles">${list.map(tile).join('')}</ul></section>`;
+    return `<section class="site"><header><h3>${esc(p)}</h3><p>${list.length} 張 GPU，${mem}，${hosts} 台實體機${src}</p></header><ul class="tiles">${list.map(tile).join('')}</ul></section>`;
   }).join(''));
 
   // ---------- 首頁：值得注意
@@ -93,9 +100,9 @@ const drawOverview = () => {
     const items = [];
     const g = (v) => `<b>${esc(v)}</b>`;
     if (!busy.length) items.push(['', '目前沒有 GPU 在運算（使用率都低於 20%）。']);
-    busy.forEach((c, i) => items.push(['run', `運算中：${esc(c.machine)}（${esc(c.place)}，${esc(short(c.model))}）使用率 ${g(c.util_pct)}%，已用顯存 ${g(num(c.vram_used_gib, 1))} / ${g(num(c.vram_total_gib, 1))} GiB，功耗 ${g(num(c.power_w))} W。`
-      + (i === busy.length - 1 ? '其餘有即時資料的卡都閒置。' : '')]));
-    cards.filter(isHeld).forEach((c) => items.push(['warn', `顯存被佔住：${esc(c.machine)}（${esc(c.place)}）已用顯存 ${g(c.vram_used_pct)}%，但使用率只有 ${g(c.util_pct)}%，可能有閒置的程式沒有釋放顯存。`]));
+    busy.forEach((c, i) => items.push(['run', `運算中：${esc(c.machine)}（${esc(c.place)}，${esc(short(c.model))}）${rate(c)} ${g(c.util_pct)}%，${c.unified_gb ? '' : `已用顯存 ${g(num(c.vram_used_gib, 1))} / ${g(num(c.vram_total_gib, 1))} GiB，`}功耗 ${g(num(c.power_w))} W。`
+      + (i === busy.length - 1 ? '其餘有即時資料的卡都沒有在運算。' : '')]));
+    cards.filter(isHeld).forEach((c) => items.push(['warn', `顯存被佔住：${esc(c.machine)}（${esc(c.place)}）已用顯存 ${g(c.vram_used_pct)}%，但${isGa(c) ? '來源判斷沒有在運算' : `使用率只有 ${g(c.util_pct)}%`}，可能有閒置的程式沒有釋放顯存。`]));
     const dark = cards.filter((c) => c.status !== '即時');
     if (dark.length) {
       const noGpu = D.machines.filter((m) => !m.gpu && m.kind === '實體機' && m.status !== '即時監控');
@@ -111,7 +118,7 @@ const drawOverview = () => {
   {
     const by = new Map();
     for (const c of cards) {
-      if (!by.has(c.model)) by.set(c.model, {model: c.model, vram: Number(c.vram_gb) || 0, n: 0, busy: 0, places: {}});
+      if (!by.has(c.model)) by.set(c.model, {model: c.model, vram: Number(c.vram_gb) || 0, uni: c.unified_gb, n: 0, busy: 0, places: {}});
       const r = by.get(c.model);
       r.n += 1;
       if (isBusy(c)) r.busy += 1;
@@ -122,7 +129,7 @@ const drawOverview = () => {
     set('#models', rows.map((r) => {
       const where = Object.entries(r.places).sort((a, b) => pIdx(a[0]) - pIdx(b[0])).map(([p, k]) => `${p} ${k}`).join('、');
       const w = (k) => (k / max) * 100;
-      return `<div class="mrow"><div class="ml"><b>${esc(short(r.model))}</b><span>${r.vram} GB</span></div>`
+      return `<div class="mrow"><div class="ml"><b>${esc(short(r.model))}</b><span>${r.uni ? `${num(r.uni)} GB 統一記憶體` : `${r.vram} GB`}</span></div>`
         + `<div class="mb"><div>${r.busy ? `<i class="b" style="width:${w(r.busy)}%"></i>` : ''}${r.n > r.busy ? `<i style="width:${w(r.n - r.busy)}%"></i>` : ''}</div>`
         + `<span>${r.n} 張${r.busy ? `，${r.busy} 張運算中` : ''}</span></div><p>${esc(where)}</p></div>`;
     }).join(''));
@@ -146,15 +153,15 @@ const chip = (s) => {
 };
 const drawGpus = (place) => {
   const list = cards.filter((c) => !place || c.place === place)
-    .sort((a, b) => (b.util_pct ?? -1) - (a.util_pct ?? -1) || (b.vram_used_pct ?? -1) - (a.vram_used_pct ?? -1) || (b.vram_gb || 0) - (a.vram_gb || 0));
+    .sort((a, b) => isBusy(b) - isBusy(a) || (b.util_pct ?? -1) - (a.util_pct ?? -1) || (b.vram_used_pct ?? -1) - (a.vram_used_pct ?? -1) || (b.vram_gb || 0) - (a.vram_gb || 0));
   $('#gpu-count').textContent = `${list.length} 張，運算中 ${list.filter(isBusy).length} 張`;
   set('#gpu-rows', list.map((c) => {
     const st = isBusy(c) ? '<span class="chip busy">運算中</span>' : chip(c.status);
     const util = c.util_pct == null ? '—' : `${c.util_pct}<span class="util"><i style="width:${Math.min(100, c.util_pct)}%"></i></span>`;
-    return `<tr><td><b>${esc(c.machine)}</b></td><td>${esc(c.place)}</td><td>${esc(short(c.model))}</td><td class="num">${num(c.vram_gb)}</td><td class="st">${st}</td>`
-      + `<td class="num${isBusy(c) ? ' hot' : ''}">${util}</td><td class="num">${c.vram_used_gib == null ? '—' : `${num(c.vram_used_gib, 1)} / ${num(c.vram_total_gib, 1)}`}</td>`
+    return `<tr><td><b>${esc(c.machine)}</b></td><td>${esc(c.place)}</td><td>${esc(short(c.model))}</td><td class="num"${c.unified_gb ? ' data-l="統一記憶體 GB"' : ''}>${c.unified_gb ? `<span class="uni">統一</span> ${num(c.unified_gb)}` : num(c.vram_gb)}</td><td class="st">${st}</td>`
+      + `<td class="num${isBusy(c) ? ' hot' : ''}"${isGa(c) ? ' data-l="占用率 %"' : ''}>${util}</td><td class="num">${c.vram_used_gib == null ? '—' : `${num(c.vram_used_gib, 1)} / ${num(c.vram_total_gib, 1)}`}</td>`
       + `<td class="num${isHeld(c) ? ' warm' : ''}">${num(c.vram_used_pct)}</td><td class="num">${num(c.temp_c)}</td><td class="num">${num(c.power_w)}</td>`
-      + `<td>${c.passthrough ? '直通 VM' : ''}</td></tr>`;
+      + `<td class="memo">${isGa(c) && c.util_pct != null ? `占用率${c.sampled_at ? `，${hms(Date.parse(c.sampled_at))} 採樣` : ''}` : c.passthrough ? '直通 VM' : ''}</td></tr>`;
   }).join(''));
 };
 
@@ -165,7 +172,7 @@ const drawMachines = (place) => {
   const phys = list.filter((m) => m.kind === '實體機').length;
   $('#m-count').textContent = `${list.length} 個端點：實體機 ${phys} 台、VM ${list.length - phys} 台`;
   set('#m-rows', list.map((m) => `<tr><td><b>${esc(m.machine)}</b></td><td>${esc(m.place)}</td><td>${esc(m.kind)}</td><td>${esc(m.gpu) || '—'}</td>`
-    + `<td class="num">${num(m.ram_gib)}</td><td class="num">${num(m.cpu_pct, m.cpu_pct == null ? 0 : 1)}</td><td class="st">${chip(m.status)}</td></tr>`).join(''));
+    + `<td class="num">${num(m.ram_gib)}</td><td class="num"${isGa(m) ? ' data-l="CPU 占用率 %"' : ''}>${num(m.cpu_pct, m.cpu_pct == null ? 0 : 1)}</td><td class="st">${chip(m.status)}</td></tr>`).join(''));
 };
 
 // ---------- 篩選按鈕（換資料後保留選到的地點）

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HPC Lab 運算資源</title>
-<meta name="claude:search" content="東海大學高效能計算實驗室的運算資源網站：全實驗室 GPU、實體機與機房叢集的彙整。首頁依機房與研究室列出每張 GPU，標出運算中、閒置、顯存被佔或沒有資料，並顯示使用率與顯存；另有每張 GPU、機房叢集、監控端點與資料說明等頁。類似 GPU 叢集監控看板或機房資源盤點網站。">
+<meta name="claude:search" content="東海大學高效能計算實驗室的運算資源網站：全實驗室 GPU、實體機與機房叢集的彙整。首頁依機房、研究室與總務處列出每張 GPU，標出運算中、閒置、顯存被佔或沒有資料，並顯示使用率與顯存；另有每張 GPU、機房叢集、監控端點與資料說明等頁。類似 GPU 叢集監控看板或機房資源盤點網站。">
 <meta name="theme-color" content="#ca4f0f">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect width='28' height='28' rx='6' fill='%23ca4f0f'/%3E%3Cpath d='M7 8h14v4H7zM7 16h14v4H7z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -162,7 +162,9 @@ dd{font-weight:600;font-variant-numeric:tabular-nums;line-height:1.35}
 .filters button:hover{border-color:var(--acc)}
 .filters button[aria-pressed=true]{background:var(--acc);color:var(--accink);border-color:var(--acc)}
 .count{font-size:15px;color:var(--mut);margin-bottom:8px}
-@media(max-width:520px){.filters{display:grid;grid-template-columns:1fr 1fr}.filters button:first-child{grid-column:1/-1}.filters button{padding-inline:8px}}
+@media(max-width:520px){.filters{display:grid;grid-template-columns:1fr 1fr}.filters button{padding-inline:8px}}
+
+.uni{font-size:13px;color:var(--mut)}
 
 /* 表格：桌機是表格，1240px 以下每列變成一張卡 */
 table{width:100%;border-collapse:collapse;font-size:15px}
@@ -175,7 +177,7 @@ th.num,td.num{text-align:right;white-space:nowrap}
 td.hot{color:var(--run);font-weight:600}
 td.warm{color:var(--held);font-weight:600}
 .util{display:inline-block;width:48px;vertical-align:middle;margin-left:8px}
-@media(min-width:1241px){.rows td{white-space:nowrap}.rows tbody tr:hover{background:var(--ground)}}
+@media(min-width:1241px){.rows td:not(.memo){white-space:nowrap}.rows tbody tr:hover{background:var(--ground)}}
 @media(max-width:1240px){
   .rows thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .rows,.rows tbody{display:block}
@@ -299,7 +301,7 @@ footer :focus-visible{outline-color:#fff}
           <ul class="notes" id="notes"></ul>
         </div>
         <div>
-          <div class="head"><h2>GPU 型號</h2><p class="mut">依單卡顯存排序，紅色是運算中</p></div>
+          <div class="head"><h2>GPU 型號</h2><p class="mut">依單卡顯存排序，統一記憶體的排最後，紅色是運算中</p></div>
           <div class="mrows" id="models"></div>
         </div>
       </div>
@@ -316,13 +318,14 @@ footer :focus-visible{outline-color:#fff}
     <div class="band">
       <div class="wrap">
         <h1>每張 GPU</h1>
-        <p class="intro">資料時間 <span class="t-live">—</span>（<span class="t-ago">—</span>）。依使用率排序；使用率達 20% 算運算中。標稱顯存是規格容量（GB），已用顯存是驅動回報值（GiB），所以 32 GB 的卡總量約 31.8 GiB。沒有即時遙測的卡顯示「—」。直通 VM 的卡算在實體主機上。</p>
+        <p class="intro">資料時間 <span class="t-live">—</span>（<span class="t-ago">—</span>）。運算中的排前面，再依百分比排序；使用率達 20% 算運算中。標稱顯存是規格容量（GB），已用顯存是驅動回報值（GiB），所以 32 GB 的卡總量約 31.8 GiB。沒有即時遙測的卡顯示「—」。直通 VM 的卡算在實體主機上。總務處設備的百分比是來源提供的占用率，不是 GPU 使用率，是否運算中也由來源判斷，所以不能和其他卡直接比較；標「統一」的容量和主記憶體共用。</p>
         <div class="filters" id="gpu-filter" role="group" aria-label="依地點篩選">
           <button type="button" id="gf-all" data-p="" aria-pressed="true">全部</button>
           <button type="button" id="gf-lib" data-p="圖書館機房" aria-pressed="false">圖書館機房</button>
           <button type="button" id="gf-430" data-p="ST430 機房" aria-pressed="false">ST430 機房</button>
           <button type="button" id="gf-429" data-p="ST429 研究室" aria-pressed="false">ST429 研究室</button>
           <button type="button" id="gf-312" data-p="ST312 研究室" aria-pressed="false">ST312 研究室</button>
+          <button type="button" id="gf-ga" data-p="總務處" aria-pressed="false">總務處</button>
         </div>
         <p class="count" id="gpu-count"></p>
         <div class="scroll">
@@ -350,13 +353,14 @@ footer :focus-visible{outline-color:#fff}
     <div class="band">
       <div class="wrap">
         <h1>監控端點</h1>
-        <p class="intro">算力監控追蹤的每台實體機與 VM，資料時間 <span class="t-live">—</span>（<span class="t-ago">—</span>）。「即時監控」有完整遙測；「僅連線探測」只確認機器連得上。</p>
+        <p class="intro">算力監控追蹤的每台實體機與 VM，資料時間 <span class="t-live">—</span>（<span class="t-ago">—</span>）。「即時監控」有完整遙測；「僅連線探測」只確認機器連得上。總務處設備的 CPU 數值是來源提供的占用率。</p>
         <div class="filters" id="m-filter" role="group" aria-label="依地點篩選">
           <button type="button" id="mf-all" data-p="" aria-pressed="true">全部</button>
           <button type="button" id="mf-lib" data-p="圖書館機房" aria-pressed="false">圖書館機房</button>
           <button type="button" id="mf-430" data-p="ST430 機房" aria-pressed="false">ST430 機房</button>
           <button type="button" id="mf-429" data-p="ST429 研究室" aria-pressed="false">ST429 研究室</button>
           <button type="button" id="mf-312" data-p="ST312 研究室" aria-pressed="false">ST312 研究室</button>
+          <button type="button" id="mf-ga" data-p="總務處" aria-pressed="false">總務處</button>
         </div>
         <p class="count" id="m-count"></p>
         <div class="scroll">
@@ -381,7 +385,7 @@ footer :focus-visible{outline-color:#fff}
             <tbody>
               <tr><td>網址</td><td><a target="_blank" rel="noopener" href="https://hpclab.thu.edu.tw/gpus">hpclab.thu.edu.tw/gpus</a></td><td><a target="_blank" rel="noopener" href="https://hpclab.thu.edu.tw/infrastructure">hpclab.thu.edu.tw/infrastructure</a></td></tr>
               <tr><td>資料時間</td><td><span class="t-live">—</span>（即時遙測）</td><td><span class="t-infra">—</span>（盤點快照）</td></tr>
-              <tr><td>範圍</td><td>全實驗室：圖書館機房、ST430 機房、ST429 與 ST312 研究室</td><td>機房叢集：<span data-v="names">—</span></td></tr>
+              <tr><td>範圍</td><td>全實驗室：圖書館機房、ST430 機房、ST429 與 ST312 研究室，加上總務處的設備</td><td>機房叢集：<span data-v="names">—</span></td></tr>
               <tr><td>實體機</td><td><span data-v="fleet.machines_physical">—</span> 台（另有 <span data-v="fleet.vms">—</span> 台 VM）</td><td><span data-v="infra.physical_nodes">—</span> 個節點</td></tr>
               <tr><td>GPU</td><td><span data-v="fleet.gpus_total">—</span> 張</td><td><span data-v="infra.gpus">—</span> 張（K8s 可排程）</td></tr>
               <tr><td>CPU 執行緒</td><td><span data-v="fleet.cpu_threads">—</span> 條</td><td><span data-v="infra.cpu_threads">—</span> 條</td></tr>
@@ -394,7 +398,9 @@ footer :focus-visible{outline-color:#fff}
           <li>算力監控資料來自 hpclab.thu.edu.tw/api/gpus（GPU 與 node exporter、Prometheus、裝置清冊、連線探測）；基礎設施資料來自 hpclab.thu.edu.tw/api/cluster-status。</li>
           <li>GPU 張數與標稱顯存以實體主機計算；VM 透過直通使用的 GPU 不重複計算。只當顯示用的卡（GeForce 210、Intel 內顯）不列入。</li>
           <li>「運算中」是 GPU 使用率達 20%。「顯存被佔住」是使用率低於 20%、但顯存用了一半以上。</li>
-          <li>「即時」表示 GPU 有有效的 exporter 採樣；「無 GPU 採樣」是機器有監控、這張卡沒有資料；「僅連線探測」只確認機器連得上；「遙測異常」是監控程式回報錯誤。</li>
+          <li>總務處的設備（DGX Spark、MIC-743、Windows 工作站）由總務處另外回報，再由實驗室併入算力監控。它的百分比是對外占用率，不是 GPU 使用率；「運算中」與「顯存被佔住」都用來源的判斷，所以占用率超過 20% 也可能是閒置。這批設備只供查詢狀態，不列入機房叢集的可排程數量。</li>
+          <li>DGX Spark 與 MIC-743 的 GPU 和 CPU 共用統一記憶體，容量已計入「記憶體」，不列入「標稱顯存」。</li>
+          <li>「即時」表示 GPU 有有效的 exporter 採樣；「無 GPU 採樣」是機器有監控、這張卡沒有資料；「僅連線探測」只確認機器連得上；「遙測異常」是監控程式回報錯誤；「狀態未確認」是總務處設備的資料逾期或還沒回報。</li>
           <li>標稱顯存用 GB（規格容量）；已用顯存用 GiB（驅動回報值）。</li>
         </ul>
         <h2>更新</h2>

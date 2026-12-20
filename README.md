@@ -91,3 +91,11 @@ node build/build_data.js raw/api-gpus.json raw/api-cluster-status.json data.js
 - GPU 張數與標稱顯存以實體主機計算；VM 直通的 GPU 不重複計算。只當顯示用的卡（GeForce 210、Intel 內顯）不列入。
 - 「運算中」是 GPU 使用率達 20%；「顯存被佔住」是使用率低於 20% 但顯存用了一半以上。
 - 標稱顯存用 GB（規格容量），已用顯存用 GiB（驅動回報值）。
+
+### 總務處設備
+
+四台 DGX Spark、一台 MIC-743 和一台 Windows 工作站由總務處的系統回報，實驗室的後端再併入 `/api/gpus`（`source` 是 `thu-ga`，地點是「總務處」），合計也已經算進去。所以本站不必另外讀總務處的 API，也不需要它的金鑰；再讀一次會重複計算。
+
+- `util` 是對外占用率，不是 GPU 使用率，頁面上標成「占用率」。運算中與顯存被佔改用來源給的 `busy`、`memoryHeld`，不套用 20% 的規則。
+- `memoryType` 是 `unified` 的 GPU 顯示統一記憶體容量，不列入標稱顯存；這部分已計入記憶體合計。
+- 資料逾期時，實驗室的 API 把動態值清成 `null`，頁面顯示「狀態未確認」，只留設備清冊。
